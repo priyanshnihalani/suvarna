@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,9 +32,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -61,29 +67,41 @@ import com.example.R
 import com.example.data.InventoryItem
 import com.example.data.InventoryStatus
 import com.example.data.JEWELLERY_CATEGORIES
-import com.example.data.PURITY_PRESETS
+import com.example.data.MetalType
+import com.example.data.purityPresetsFor
 import com.example.domain.DisplayPrecisionConfig
 import com.example.domain.GoldCalculatorEngine
 import com.example.domain.formatGrams
 import com.example.domain.formatInr
 import com.example.domain.toSafeBigDecimal
-import com.example.ui.components.EmptyGlassState
-import com.example.ui.components.GlassBottomSheet
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassDialog
-import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassInputField
+import com.example.ui.components.EditorialBottomSheet
+import com.example.ui.components.EditorialButton
+import com.example.ui.components.EditorialButtonStyle
+import com.example.ui.components.EditorialCard
+import com.example.ui.components.EditorialDialog
+import com.example.ui.components.EditorialIconButton
+import com.example.ui.components.EditorialInputField
+import com.example.ui.components.EditorialSegmentedTabs
+import com.example.ui.components.EditorialSelectableChip
+import com.example.ui.components.EmptyEditorialState
+import com.example.ui.components.MetricStripItem
+import com.example.ui.components.PrimaryPillActionRow
+import com.example.ui.components.ProgressiveDisclosureSection
+import com.example.ui.components.SoftLuxuryTextTabs
+import com.example.ui.components.SoftLuxuryTopBar
 import com.example.ui.components.StatusBadge
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.GlassSecondary
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MintHighlight
+import com.example.ui.components.ThreeColumnMetricStrip
+import com.example.ui.theme.ChampagneGoldText
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.LavenderInk
 import com.example.ui.theme.NumericSmallStyle
+import com.example.ui.theme.PureSurface
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarmIvory
+import com.example.ui.theme.WarmIvoryBorder
 import com.example.viewmodel.SuvarnaUiState
 import java.math.BigDecimal
 
@@ -96,6 +114,7 @@ fun InventoryScreen(
         itemCode: String,
         name: String,
         category: String,
+        metalType: MetalType,
         imageUri: String,
         grossWeight: String,
         netWeight: String,
@@ -106,14 +125,36 @@ fun InventoryScreen(
         ref: String,
         onDone: () -> Unit,
     ) -> Unit,
+    onUpdateInventoryItem: (
+        itemId: String,
+        name: String,
+        category: String,
+        metalType: MetalType,
+        imageUri: String,
+        grossWeight: String,
+        netWeight: String,
+        purity: String,
+        making: String,
+        cost: String,
+        status: InventoryStatus,
+        ref: String,
+        onDone: () -> Unit,
+    ) -> Unit,
+    onDeleteInventoryItem: (String, () -> Unit) -> Unit,
     onUpdateStatus: (String, InventoryStatus) -> Unit,
+    onOpenRepairs: () -> Unit,
 ) {
     val cfg = uiState.displayConfig
-    var isGridView by rememberSaveable { mutableStateOf(true) }
+    var isGridView by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showSearchBar by rememberSaveable { mutableStateOf(false) }
+    var showMetalFilters by rememberSaveable { mutableStateOf(false) }
     var selectedStatusFilter by rememberSaveable { mutableStateOf("ALL") }
+    var selectedMetalFilter by rememberSaveable { mutableStateOf("ALL") }
     var showAddSheet by remember { mutableStateOf(false) }
     var inspectingItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var deletingItem by remember { mutableStateOf<InventoryItem?>(null) }
 
     LaunchedEffect(openAddSheetTrigger) {
         if (openAddSheetTrigger) {
@@ -123,97 +164,139 @@ fun InventoryScreen(
     }
 
     val statusFilters = listOf("ALL" to "All") + InventoryStatus.entries.map { it.name to it.label }
+    val selectedStatusIdx = statusFilters.indexOfFirst { it.first == selectedStatusFilter }.coerceAtLeast(0)
 
-    val filteredItems = remember(uiState.inventory, searchQuery, selectedStatusFilter) {
+    val filteredItems = remember(uiState.inventory, searchQuery, selectedStatusFilter, selectedMetalFilter) {
         val q = searchQuery.trim().lowercase()
         uiState.inventory.filter { item ->
             val matchesStatus = selectedStatusFilter == "ALL" || item.status == selectedStatusFilter
+            val matchesMetal = selectedMetalFilter == "ALL" ||
+                MetalType.fromRaw(item.metalType).name == selectedMetalFilter
             val matchesQuery = q.isEmpty() ||
                 item.name.lowercase().contains(q) ||
                 item.itemCode.lowercase().contains(q) ||
                 item.category.lowercase().contains(q) ||
                 item.makerOrSupplierRef.lowercase().contains(q)
-            matchesStatus && matchesQuery
+            matchesStatus && matchesMetal && matchesQuery
         }
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(PureSurface)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item {
+            SoftLuxuryTopBar(
+                title = "Jewellery Vault",
+                subtitle = "${uiState.inventory.size} catalogued pieces",
+                trailingActions = {
+                    EditorialIconButton(
+                        icon = if (showSearchBar) Icons.Outlined.Close else Icons.Outlined.Search,
+                        contentDescription = if (showSearchBar) "Close search" else "Search vault",
+                        isActive = showSearchBar || searchQuery.isNotBlank(),
+                        onClick = {
+                            showSearchBar = !showSearchBar
+                            if (!showSearchBar) searchQuery = ""
+                        },
+                    )
+                    EditorialIconButton(
+                        icon = Icons.Outlined.Build,
+                        contentDescription = "Open Repair Desk",
+                        onClick = onOpenRepairs,
+                        showBadge = uiState.repairs.any { com.example.data.RepairStatus.fromRaw(it.status).isActive },
+                        modifier = Modifier.testTag("inventory_open_repairs_btn"),
+                    )
+                },
+            )
+        }
+
+        // Horizontal Scrollable Text Tabs for Inventory Status
+        item {
+            SoftLuxuryTextTabs(
+                tabs = statusFilters.map { (key, label) -> label to "inv_status_$key" },
+                selectedIndex = selectedStatusIdx,
+                onSelect = { idx -> selectedStatusFilter = statusFilters[idx].first },
+                useGoldIndicator = true,
+            )
+        }
+
+        // 3-Column Vault Summary Strip
+        item {
+            ThreeColumnMetricStrip(
+                metrics = listOf(
+                    MetricStripItem(
+                        label = "Fine Gold",
+                        value = formatGrams(uiState.overview.goldAvailableGrams, cfg),
+                        valueColor = ChampagneGoldText,
+                    ),
+                    MetricStripItem(
+                        label = "Fine Silver",
+                        value = formatGrams(uiState.overview.silverAvailableGrams, cfg),
+                        valueColor = LavenderInk,
+                    ),
+                    MetricStripItem(
+                        label = "Pieces",
+                        value = "${uiState.inventory.size}",
+                        valueColor = TextPrimary,
+                        caption = "${filteredItems.size} shown",
+                    ),
+                ),
+            )
+        }
+
+        // Primary Outlined Gold Pill Action + Filter/Layout Toggle
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Jewellery Inventory",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = "${uiState.inventory.size} tracked items · Fine stock ${formatGrams(uiState.overview.goldAvailableGrams, cfg)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = GoldAccent,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassIconButton(
-                        icon = if (isGridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                        contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
-                        onClick = { isGridView = !isGridView },
-                        modifier = Modifier.testTag("inventory_toggle_view"),
-                    )
-                    GlassIconButton(
-                        icon = Icons.Outlined.Add,
-                        contentDescription = "Add jewellery item",
-                        onClick = { showAddSheet = true },
-                        modifier = Modifier.testTag("inventory_add_button"),
-                    )
-                }
+                PrimaryPillActionRow(
+                    actionText = "Add Jewellery Piece",
+                    actionIcon = Icons.Outlined.Add,
+                    onActionClick = { showAddSheet = true },
+                    actionTestTag = "inventory_add_button",
+                    filterActive = showMetalFilters || selectedMetalFilter != "ALL",
+                    onFilterClick = { showMetalFilters = !showMetalFilters },
+                    filterIcon = Icons.Outlined.Tune,
+                    filterContentDescription = "Filter by metal",
+                    modifier = Modifier.weight(1f),
+                )
+                EditorialIconButton(
+                    icon = if (isGridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                    contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
+                    onClick = { isGridView = !isGridView },
+                    size = 48.dp,
+                    modifier = Modifier.testTag("inventory_toggle_view"),
+                )
             }
         }
 
         item {
-            GlassInputField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = "Search Inventory",
-                placeholder = "Item code, ornament name, category, maker…",
-                leadingIcon = Icons.Outlined.Search,
-            )
+            AnimatedVisibility(visible = showSearchBar) {
+                EditorialInputField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = "",
+                    placeholder = "Search code, ornament, category, or maker…",
+                    leadingIcon = Icons.Outlined.Search,
+                )
+            }
         }
 
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                statusFilters.forEach { (key, label) ->
-                    val active = key == selectedStatusFilter
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(
-                                1.dp,
-                                if (active) EmeraldAccent.copy(alpha = 0.65f) else GlassBorder.copy(alpha = 0.16f),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable { selectedStatusFilter = key }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MintHighlight else TextSecondary,
+            AnimatedVisibility(visible = showMetalFilters) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ALL" to "All Metals", MetalType.GOLD.name to "Gold", MetalType.SILVER.name to "Silver").forEach { (key, label) ->
+                        EditorialSelectableChip(
+                            label = label,
+                            selected = key == selectedMetalFilter,
+                            goldTone = key == MetalType.GOLD.name,
+                            onClick = { selectedMetalFilter = key },
                         )
                     }
                 }
@@ -222,7 +305,7 @@ fun InventoryScreen(
 
         if (filteredItems.isEmpty()) {
             item {
-                EmptyGlassState(
+                EmptyEditorialState(
                     icon = Icons.Outlined.Diamond,
                     title = "No jewellery items in this view",
                     message = "Add finished maker pieces, purchased stock, old gold, or repair items with gross/net weight, purity, and photo.",
@@ -261,12 +344,26 @@ fun InventoryScreen(
     }
 
     if (showAddSheet) {
-        AddInventorySheet(
+        AddEditInventorySheet(
+            existing = null,
             makers = uiState.makers.map { it.name },
             onDismiss = { showAddSheet = false },
-            onSave = { code, name, cat, imgUri, gross, net, touch, making, cost, status, ref ->
-                onAddInventoryItem(code, name, cat, imgUri, gross, net, touch, making, cost, status, ref) {
+            onSave = { code, name, cat, metal, imgUri, gross, net, touch, making, cost, status, ref ->
+                onAddInventoryItem(code, name, cat, metal, imgUri, gross, net, touch, making, cost, status, ref) {
                     showAddSheet = false
+                }
+            },
+        )
+    }
+
+    editingItem?.let { target ->
+        AddEditInventorySheet(
+            existing = target,
+            makers = uiState.makers.map { it.name },
+            onDismiss = { editingItem = null },
+            onSave = { _, name, cat, metal, imgUri, gross, net, touch, making, cost, status, ref ->
+                onUpdateInventoryItem(target.id, name, cat, metal, imgUri, gross, net, touch, making, cost, status, ref) {
+                    editingItem = null
                 }
             },
         )
@@ -281,7 +378,50 @@ fun InventoryScreen(
                 onUpdateStatus(item.id, newStatus)
                 inspectingItem = null
             },
+            onEdit = {
+                inspectingItem = null
+                editingItem = item
+            },
+            onDelete = {
+                inspectingItem = null
+                deletingItem = item
+            },
         )
+    }
+
+    deletingItem?.let { item ->
+        EditorialDialog(
+            onDismissRequest = { deletingItem = null },
+            title = "Delete Jewellery Item?",
+            subtitle = "${item.itemCode} · ${item.name}",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "This permanently removes ${item.name} from your inventory records.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialButton(
+                        text = "Cancel",
+                        style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                        onClick = { deletingItem = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialButton(
+                        text = "Delete",
+                        icon = Icons.Outlined.DeleteOutline,
+                        style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                        onClick = {
+                            onDeleteInventoryItem(item.id) { deletingItem = null }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("confirm_delete_inventory_btn"),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -299,7 +439,7 @@ private fun InventoryPhoto(
         )
     } else {
         Image(
-            painter = painterResource(id = R.drawable.img_jewellery_showcase_1797241045467),
+            painter = painterResource(id = R.drawable.img_editorial_showcase_1797245635384),
             contentDescription = stringResource(R.string.cd_inventory_photo),
             contentScale = ContentScale.Crop,
             modifier = modifier,
@@ -314,8 +454,9 @@ private fun InventoryGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GlassCard(
+    EditorialCard(
         modifier = modifier,
+        containerColor = PureSurface,
         contentPadding = PaddingValues(0.dp),
         onClick = onClick,
     ) {
@@ -323,19 +464,11 @@ private fun InventoryGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1.15f)
+                .background(WarmIvory)
         ) {
             InventoryPhoto(
                 imageUri = item.imageUri,
                 modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xCC071A14))
-                        )
-                    )
             )
             StatusBadge(
                 label = InventoryStatus.fromRaw(item.status).label,
@@ -343,31 +476,32 @@ private fun InventoryGridCard(
                     .align(Alignment.TopStart)
                     .padding(10.dp),
             )
-            Text(
-                text = item.itemCode,
-                style = MaterialTheme.typography.labelSmall,
-                color = GoldAccent,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp),
-            )
         }
+        HorizontalDivider(color = HairlineBorder)
         Column(modifier = Modifier.padding(12.dp)) {
+            val metal = MetalType.fromRaw(item.metalType)
+            Text(
+                text = "${metal.label.uppercase()} · ${item.itemCode}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (metal == MetalType.SILVER) LavenderInk else ChampagneGoldText,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = item.name,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${item.category} · ${item.purityTouch}%",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 maxLines = 1,
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -375,12 +509,12 @@ private fun InventoryGridCard(
                 Text(
                     text = formatGrams(item.netWeightGrams.toSafeBigDecimal(), cfg),
                     style = NumericSmallStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = GoldAccent,
+                    color = TextPrimary,
                 )
                 Text(
                     text = "Fine ${formatGrams(item.fineGoldGrams.toSafeBigDecimal(), cfg)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MintHighlight,
+                    color = ChampagneGoldText,
                     maxLines = 1,
                 )
             }
@@ -394,51 +528,66 @@ private fun InventoryListCard(
     cfg: DisplayPrecisionConfig,
     onClick: () -> Unit,
 ) {
-    GlassCard(
-        onClick = onClick,
-        contentPadding = PaddingValues(12.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(PureSurface),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             InventoryPhoto(
                 imageUri = item.imageUri,
                 modifier = Modifier
-                    .size(66.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, com.example.ui.theme.LavenderAccent, RoundedCornerShape(12.dp)),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     StatusBadge(label = InventoryStatus.fromRaw(item.status).label)
                 }
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "${item.itemCode} · ${item.category} · ${item.purityTouch}%",
+                    text = "${MetalType.fromRaw(item.metalType).label} · ${item.itemCode} · ${item.category} · ${item.purityTouch}%",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Gross ${formatGrams(item.grossWeightGrams.toSafeBigDecimal(), cfg)} · Net ${formatGrams(item.netWeightGrams.toSafeBigDecimal(), cfg)} · Fine ${formatGrams(item.fineGoldGrams.toSafeBigDecimal(), cfg)}",
-                    style = NumericSmallStyle,
-                    color = GoldAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formatGrams(item.fineGoldGrams.toSafeBigDecimal(), cfg),
+                    style = NumericSmallStyle.copy(fontWeight = FontWeight.Bold),
+                    color = ChampagneGoldText,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Net ${formatGrams(item.netWeightGrams.toSafeBigDecimal(), cfg)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                )
+            }
         }
+        HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
     }
 }
 
@@ -448,24 +597,29 @@ private fun InventoryDetailDialog(
     cfg: DisplayPrecisionConfig,
     onDismiss: () -> Unit,
     onStatusChange: (InventoryStatus) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    GlassDialog(
+    EditorialDialog(
         onDismissRequest = onDismiss,
         title = item.name,
         subtitle = "${item.itemCode} · ${item.category}",
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val metal = MetalType.fromRaw(item.metalType)
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             InventoryPhoto(
                 imageUri = item.imageUri,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
-                    .clip(RoundedCornerShape(16.dp)),
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp)),
             )
+            DetailLine("Metal", metal.label, if (metal == MetalType.SILVER) LavenderInk else ChampagneGoldText)
             DetailLine("Gross Weight", formatGrams(item.grossWeightGrams.toSafeBigDecimal(), cfg))
             DetailLine("Net Weight", formatGrams(item.netWeightGrams.toSafeBigDecimal(), cfg))
             DetailLine("Purity / Touch", "${item.purityTouch}%")
-            DetailLine("Fine Gold Weight", formatGrams(item.fineGoldGrams.toSafeBigDecimal(), cfg), GoldAccent)
+            DetailLine("${metal.fineLabel} Weight", formatGrams(item.fineGoldGrams.toSafeBigDecimal(), cfg), ChampagneGoldText)
             DetailLine("Making Charges", formatInr(item.makingChargesInr.toSafeBigDecimal(), cfg))
             DetailLine("Purchase Cost", formatInr(item.purchaseCostInr.toSafeBigDecimal(), cfg))
             if (item.makerOrSupplierRef.isNotBlank()) {
@@ -479,24 +633,38 @@ private fun InventoryDetailDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 InventoryStatus.entries.forEach { st ->
-                    val current = st.name == item.status
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (current) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(1.dp, if (current) EmeraldAccent else GlassBorder.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-                            .clickable { onStatusChange(st) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Text(st.label, style = MaterialTheme.typography.labelSmall, color = if (current) MintHighlight else TextSecondary)
-                    }
+                    EditorialSelectableChip(
+                        label = st.label,
+                        selected = st.name == item.status,
+                        onClick = { onStatusChange(st) },
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            GlassButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorialButton(
+                    text = "Edit",
+                    icon = Icons.Outlined.Edit,
+                    style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("inventory_edit_btn"),
+                )
+                EditorialButton(
+                    text = "Delete",
+                    icon = Icons.Outlined.DeleteOutline,
+                    style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("inventory_delete_btn"),
+                )
+            }
+            EditorialButton(
                 text = "Close",
-                primary = false,
+                style = EditorialButtonStyle.OUTLINED_SECONDARY,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -516,25 +684,27 @@ private fun DetailLine(label: String, value: String, valueColor: Color = TextPri
 }
 
 @Composable
-private fun AddInventorySheet(
+private fun AddEditInventorySheet(
+    existing: InventoryItem?,
     makers: List<String>,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String, String, String, InventoryStatus, String) -> Unit,
+    onSave: (String, String, String, MetalType, String, String, String, String, String, String, InventoryStatus, String) -> Unit,
 ) {
-    var itemCode by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(JEWELLERY_CATEGORIES.first()) }
-    var imageUri by remember { mutableStateOf("") }
-    var grossWeight by remember { mutableStateOf("") }
-    var netWeight by remember { mutableStateOf("") }
-    var purity by remember { mutableStateOf("91.60") }
-    var making by remember { mutableStateOf("0") }
-    var cost by remember { mutableStateOf("0") }
-    var status by remember { mutableStateOf(InventoryStatus.AVAILABLE) }
-    var makerRef by remember { mutableStateOf(makers.firstOrNull() ?: "") }
+    var itemCode by remember { mutableStateOf(existing?.itemCode.orEmpty()) }
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var metalType by remember { mutableStateOf(MetalType.fromRaw(existing?.metalType)) }
+    var category by remember { mutableStateOf(existing?.category ?: JEWELLERY_CATEGORIES.first()) }
+    var imageUri by remember { mutableStateOf(existing?.imageUri.orEmpty()) }
+    var grossWeight by remember { mutableStateOf(existing?.grossWeightGrams.orEmpty()) }
+    var netWeight by remember { mutableStateOf(existing?.netWeightGrams.orEmpty()) }
+    var purity by remember { mutableStateOf(existing?.purityTouch ?: metalType.defaultTouch) }
+    var making by remember { mutableStateOf(existing?.makingChargesInr ?: "0") }
+    var cost by remember { mutableStateOf(existing?.purchaseCostInr ?: "0") }
+    var status by remember { mutableStateOf(InventoryStatus.fromRaw(existing?.status)) }
+    var makerRef by remember { mutableStateOf(existing?.makerOrSupplierRef ?: makers.firstOrNull().orEmpty()) }
+    var showAdvanced by remember { mutableStateOf(existing != null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    // Zero-permission Android Photo Picker (Play Policy compliant!)
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -546,63 +716,61 @@ private fun AddInventorySheet(
         GoldCalculatorEngine.calculateFineGold(nw, purity.toSafeBigDecimal(BigDecimal("91.60")))
     }
 
-    GlassBottomSheet(
+    EditorialBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Add Jewellery to Inventory",
-        subtitle = "Auto-computes fine gold weight with exact decimal math",
+        title = if (existing == null) "Add Jewellery Piece" else "Edit Jewellery Piece",
+        subtitle = if (existing == null) "Auto-computes fine gold weight with exact decimals" else existing.itemCode,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Photo Picker Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GlassSecondary)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SecondaryBackground)
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
                     .clickable {
                         photoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     }
-                    .padding(12.dp),
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.AddPhotoAlternate,
                     contentDescription = null,
-                    tint = MintHighlight,
-                    modifier = Modifier.size(22.dp),
+                    tint = LavenderInk,
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = if (imageUri.isBlank()) "Attach Jewellery Photograph (Optional)" else "Photo selected · Tap to change",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (imageUri.isBlank()) TextSecondary else MintHighlight,
+                    color = if (imageUri.isBlank()) TextSecondary else LavenderInk,
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassInputField(
-                    value = name,
-                    onValueChange = { name = it; error = null },
-                    label = "Item Name *",
-                    placeholder = "22K Temple Haar",
-                    errorText = error,
-                    modifier = Modifier.weight(1.4f),
-                )
-                GlassInputField(
-                    value = itemCode,
-                    onValueChange = { itemCode = it },
-                    label = "Item ID",
-                    placeholder = "Auto",
-                    modifier = Modifier.weight(0.8f),
-                )
-            }
+            EditorialSegmentedTabs(
+                tabs = listOf("Gold Ornament" to "inv_metal_gold", "Silver Ornament" to "inv_metal_silver"),
+                selectedIndex = if (metalType == MetalType.GOLD) 0 else 1,
+                onSelect = { idx ->
+                    metalType = if (idx == 0) MetalType.GOLD else MetalType.SILVER
+                    purity = metalType.defaultTouch
+                },
+            )
+
+            EditorialInputField(
+                value = name,
+                onValueChange = { name = it; error = null },
+                label = "Item Name *",
+                placeholder = if (metalType == MetalType.SILVER) "925 Bridal Silver Payal" else "22K Temple Haar",
+                errorText = error,
+            )
 
             Text("Category", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             Row(
@@ -610,22 +778,16 @@ private fun AddInventorySheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 JEWELLERY_CATEGORIES.forEach { cat ->
-                    val active = cat == category
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(1.dp, if (active) EmeraldAccent else GlassBorder.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                            .clickable { category = cat }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Text(cat, style = MaterialTheme.typography.labelSmall, color = if (active) MintHighlight else TextSecondary)
-                    }
+                    EditorialSelectableChip(
+                        label = cat,
+                        selected = cat == category,
+                        onClick = { category = cat },
+                    )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassInputField(
+                EditorialInputField(
                     value = grossWeight,
                     onValueChange = { grossWeight = sanitizeDecimalInput(it) },
                     label = "Gross Weight *",
@@ -633,18 +795,7 @@ private fun AddInventorySheet(
                     isNumeric = true,
                     modifier = Modifier.weight(1f),
                 )
-                GlassInputField(
-                    value = netWeight,
-                    onValueChange = { netWeight = sanitizeDecimalInput(it) },
-                    label = "Net Weight",
-                    unitSuffix = "g",
-                    isNumeric = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassInputField(
+                EditorialInputField(
                     value = purity,
                     onValueChange = { purity = sanitizeDecimalInput(it) },
                     label = "Purity / Touch",
@@ -652,96 +803,119 @@ private fun AddInventorySheet(
                     isNumeric = true,
                     modifier = Modifier.weight(1f),
                 )
-                GlassCard(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(12.dp),
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                purityPresetsFor(metalType).forEach { (lbl, valStr) ->
+                    EditorialSelectableChip(
+                        label = lbl,
+                        selected = purity == valStr,
+                        goldTone = metalType == MetalType.GOLD,
+                        onClick = { purity = valStr },
+                    )
+                }
+            }
+
+            EditorialCard(
+                containerColor = WarmIvory,
+                borderColor = WarmIvoryBorder,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Fine Gold", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(formatGrams(finePreview), style = NumericSmallStyle.copy(fontWeight = FontWeight.SemiBold), color = GoldAccent)
+                    Text("Calculated ${metalType.fineLabel}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text(
+                        text = formatGrams(finePreview),
+                        style = NumericSmallStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = ChampagneGoldText,
+                    )
                 }
             }
 
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ProgressiveDisclosureSection(
+                expanded = showAdvanced,
+                onToggle = { showAdvanced = !showAdvanced },
+                collapsedLabel = "More details (Item ID, Net weight, Making, Cost, Status)",
             ) {
-                PURITY_PRESETS.forEach { (lbl, valStr) ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (purity == valStr) GoldAccent.copy(alpha = 0.22f) else GlassSecondary)
-                            .clickable { purity = valStr }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (purity == valStr) GoldAccent else TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialInputField(
+                        value = itemCode,
+                        onValueChange = { itemCode = it },
+                        label = "Item ID",
+                        placeholder = "Auto",
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialInputField(
+                        value = netWeight,
+                        onValueChange = { netWeight = sanitizeDecimalInput(it) },
+                        label = "Net Weight",
+                        unitSuffix = "g",
+                        isNumeric = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialInputField(
+                        value = making,
+                        onValueChange = { making = sanitizeDecimalInput(it) },
+                        label = "Making Charges",
+                        prefix = "₹",
+                        isNumeric = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialInputField(
+                        value = cost,
+                        onValueChange = { cost = sanitizeDecimalInput(it) },
+                        label = "Purchase Cost",
+                        prefix = "₹",
+                        isNumeric = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text("Initial Status", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        InventoryStatus.AVAILABLE,
+                        InventoryStatus.FROM_MAKER,
+                        InventoryStatus.PURCHASED,
+                        InventoryStatus.RESERVED,
+                        InventoryStatus.OLD_GOLD,
+                        InventoryStatus.REPAIR,
+                    ).forEach { st ->
+                        EditorialSelectableChip(
+                            label = st.label,
+                            selected = st == status,
+                            onClick = { status = st },
+                        )
                     }
                 }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassInputField(
-                    value = making,
-                    onValueChange = { making = sanitizeDecimalInput(it) },
-                    label = "Making Charges",
-                    prefix = "₹",
-                    isNumeric = true,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassInputField(
-                    value = cost,
-                    onValueChange = { cost = sanitizeDecimalInput(it) },
-                    label = "Purchase Cost",
-                    prefix = "₹",
-                    isNumeric = true,
-                    modifier = Modifier.weight(1f),
+                EditorialInputField(
+                    value = makerRef,
+                    onValueChange = { makerRef = it },
+                    label = "Maker / Supplier Reference",
+                    placeholder = "Karigar or bullion supplier name",
                 )
             }
-
-            Text("Initial Status", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    InventoryStatus.AVAILABLE,
-                    InventoryStatus.FROM_MAKER,
-                    InventoryStatus.PURCHASED,
-                    InventoryStatus.RESERVED,
-                    InventoryStatus.OLD_GOLD,
-                    InventoryStatus.REPAIR,
-                ).forEach { st ->
-                    val active = st == status
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(1.dp, if (active) EmeraldAccent else GlassBorder.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                            .clickable { status = st }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Text(st.label, style = MaterialTheme.typography.labelSmall, color = if (active) MintHighlight else TextSecondary)
-                    }
-                }
-            }
-
-            GlassInputField(
-                value = makerRef,
-                onValueChange = { makerRef = it },
-                label = "Maker / Supplier Reference",
-                placeholder = "Karigar or bullion supplier name",
-            )
 
             Spacer(modifier = Modifier.height(6.dp))
-            GlassButton(
-                text = "Save to Inventory",
+            EditorialButton(
+                text = if (existing == null) "Save to Inventory" else "Update Jewellery Piece",
                 onClick = {
                     if (name.isBlank()) {
                         error = "Item name is required."
                     } else if (grossWeight.toSafeBigDecimal() <= BigDecimal.ZERO && netWeight.toSafeBigDecimal() <= BigDecimal.ZERO) {
                         error = "Enter a weight greater than zero."
                     } else {
-                        onSave(itemCode, name, category, imageUri, grossWeight, netWeight, purity, making, cost, status, makerRef)
+                        onSave(itemCode, name, category, metalType, imageUri, grossWeight, netWeight, purity, making, cost, status, makerRef)
                     }
                 },
                 modifier = Modifier

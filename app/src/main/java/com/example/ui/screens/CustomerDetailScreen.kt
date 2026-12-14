@@ -2,9 +2,6 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,15 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddShoppingCart
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,8 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,22 +51,30 @@ import com.example.domain.formatDateShort
 import com.example.domain.formatGrams
 import com.example.domain.formatInr
 import com.example.domain.toSafeBigDecimal
-import com.example.ui.components.EmptyGlassState
-import com.example.ui.components.GlassBottomSheet
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassInputField
+import com.example.ui.components.EditorialBottomSheet
+import com.example.ui.components.EditorialButton
+import com.example.ui.components.EditorialButtonStyle
+import com.example.ui.components.EditorialCard
+import com.example.ui.components.EditorialDialog
+import com.example.ui.components.EditorialIconButton
+import com.example.ui.components.EditorialInputField
+import com.example.ui.components.EditorialSegmentedTabs
+import com.example.ui.components.EditorialSelectableChip
+import com.example.ui.components.EmptyEditorialState
+import com.example.ui.components.PrintBillAnimationDialog
+import com.example.ui.components.PrintDocumentSpec
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SoftLuxuryTopBar
 import com.example.ui.components.StatusBadge
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.GlassSecondary
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MintHighlight
+import com.example.ui.theme.ChampagneGoldText
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.LavenderInk
+import com.example.ui.theme.LavenderSurface
 import com.example.ui.theme.NumericLargeStyle
 import com.example.ui.theme.NumericMediumStyle
 import com.example.ui.theme.NumericSmallStyle
+import com.example.ui.theme.PureSurface
+import com.example.ui.theme.SoftLilac
 import com.example.ui.theme.StatusNegative
 import com.example.ui.theme.StatusPositive
 import com.example.ui.theme.TextMuted
@@ -87,6 +91,10 @@ fun CustomerDetailScreen(
     onNewSaleForCustomer: (String) -> Unit,
     onOpenReturnExchange: () -> Unit,
     onRecordPayment: (Customer, Boolean, String, PaymentMethod, String, () -> Unit) -> Unit,
+    onUpdateCustomer: (String, String, String, String, String, () -> Unit) -> Unit,
+    onDeleteCustomer: (String, () -> Unit) -> Unit,
+    onUpdateInvoice: (SaleInvoice, BigDecimal, PaymentMethod, String, () -> Unit) -> Unit,
+    onDeleteInvoice: (String, () -> Unit) -> Unit,
     onFormatInvoiceShareText: (SaleInvoice) -> String,
 ) {
     BackHandler(onBack = onBack)
@@ -98,10 +106,15 @@ fun CustomerDetailScreen(
         uiState.sales.filter { it.customerId == customerId }
     }
     var showPaymentSheet by remember { mutableStateOf(false) }
+    var showEditCustomerSheet by remember { mutableStateOf(false) }
+    var showDeleteCustomerDialog by remember { mutableStateOf(false) }
+    var editingInvoice by remember { mutableStateOf<SaleInvoice?>(null) }
+    var deletingInvoice by remember { mutableStateOf<SaleInvoice?>(null) }
+    var activePrintSpec by remember { mutableStateOf<PrintDocumentSpec?>(null) }
 
     if (summary == null) {
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
-            EmptyGlassState(
+            EmptyEditorialState(
                 icon = Icons.Outlined.Person,
                 title = "Customer not found",
                 message = "This customer profile could not be loaded.",
@@ -118,42 +131,41 @@ fun CustomerDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onBack,
-                    modifier = Modifier.testTag("customer_detail_back"),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = customer.fullName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
+            SoftLuxuryTopBar(
+                title = customer.fullName,
+                subtitle = "${customer.customerCode} · ${customer.phone.ifBlank { "No phone" }}",
+                onBack = onBack,
+                backTestTag = "customer_detail_back",
+                trailingActions = {
+                    EditorialIconButton(
+                        icon = Icons.Outlined.Edit,
+                        contentDescription = "Edit customer",
+                        size = 40.dp,
+                        onClick = { showEditCustomerSheet = true },
+                        modifier = Modifier.testTag("customer_edit_btn"),
                     )
-                    Text(
-                        text = "${customer.customerCode} · ${customer.phone.ifBlank { "No phone" }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MintHighlight,
+                    EditorialIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Delete customer",
+                        size = 40.dp,
+                        tint = StatusNegative,
+                        onClick = { showDeleteCustomerDialog = true },
+                        modifier = Modifier.testTag("customer_delete_btn"),
                     )
-                }
-            }
+                },
+            )
         }
 
-        // Balance Summary Card
+        // Lavender Highlighted Balance Summary Card
         item {
-            GlassCard(
-                elevated = true,
-                accentBorder = EmeraldAccent.copy(alpha = 0.35f),
-                contentPadding = PaddingValues(18.dp),
+            EditorialCard(
+                containerColor = LavenderSurface,
+                borderColor = SoftLilac,
+                contentPadding = PaddingValues(20.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -174,28 +186,28 @@ fun CustomerDetailScreen(
                         Text(
                             text = formatInr(summary.advanceInr, cfg),
                             style = NumericMediumStyle,
-                            color = MintHighlight,
+                            color = LavenderInk,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(color = SoftLilac.copy(alpha = 0.7f))
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = GlassBorder.copy(alpha = 0.14f))
-                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column {
-                        Text("Total Purchases", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text("Total Purchases", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         Text(formatInr(summary.totalPurchasesInr, cfg), style = NumericSmallStyle, color = TextPrimary)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Total Payments", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text("Total Payments", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         Text(formatInr(summary.totalPaymentsInr, cfg), style = NumericSmallStyle, color = StatusPositive)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Invoices", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                        Text("${summary.invoiceCount}", style = NumericSmallStyle, color = GoldAccent)
+                        Text("Invoices", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("${summary.invoiceCount}", style = NumericSmallStyle, color = ChampagneGoldText)
                     }
                 }
                 if (customer.address.isNotBlank() || customer.notes.isNotBlank()) {
@@ -212,31 +224,45 @@ fun CustomerDetailScreen(
 
         // Action Bar
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                GlassButton(
-                    text = "New Sale",
-                    icon = Icons.Outlined.AddShoppingCart,
-                    onClick = { onNewSaleForCustomer(customer.id) },
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    EditorialButton(
+                        text = "New Sale",
+                        icon = Icons.Outlined.AddShoppingCart,
+                        style = EditorialButtonStyle.CHAMPAGNE_PRIMARY,
+                        onClick = { onNewSaleForCustomer(customer.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("customer_new_sale_btn"),
+                    )
+                    EditorialButton(
+                        text = "Payment",
+                        icon = Icons.Outlined.Payments,
+                        style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                        onClick = { showPaymentSheet = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("customer_payment_btn"),
+                    )
+                }
+                EditorialButton(
+                    text = "Print Customer PDF Statement",
+                    icon = Icons.Outlined.Print,
+                    style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                    onClick = {
+                        activePrintSpec = PrintDocumentSpec.CustomerStatementDoc(summary, customerSales, cfg)
+                    },
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("customer_new_sale_btn"),
-                )
-                GlassButton(
-                    text = "Payment",
-                    icon = Icons.Outlined.Payments,
-                    primary = false,
-                    onClick = { showPaymentSheet = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("customer_payment_btn"),
+                        .fillMaxWidth()
+                        .testTag("customer_print_statement_btn"),
                 )
             }
         }
 
-        // Itemized Purchase History (Every item displayed individually per spec!)
+        // Itemized Purchase History
         item {
             SectionHeader(
                 title = "Purchase History (${customerSales.sumOf { it.items.size }} items)",
@@ -247,7 +273,7 @@ fun CustomerDetailScreen(
 
         if (customerSales.isEmpty()) {
             item {
-                EmptyGlassState(
+                EmptyEditorialState(
                     icon = Icons.Outlined.AddShoppingCart,
                     title = "No purchases yet",
                     message = "Create a sale invoice to record itemized gold weights, purities, making & stone charges, and payments.",
@@ -257,7 +283,10 @@ fun CustomerDetailScreen(
             }
         } else {
             items(customerSales, key = { it.id.ifBlank { it.invoiceNumber } }) { invoice ->
-                GlassCard(contentPadding = PaddingValues(16.dp)) {
+                EditorialCard(
+                    containerColor = PureSurface,
+                    contentPadding = PaddingValues(18.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -268,37 +297,60 @@ fun CustomerDetailScreen(
                                 Text(
                                     text = invoice.invoiceNumber,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = GoldAccent,
+                                    color = ChampagneGoldText,
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 StatusBadge(label = invoice.status)
                             }
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${formatDateShort(invoice.saleDateMillis)} · Rate ${formatInr(invoice.goldRatePerGram.toSafeBigDecimal(), cfg)}/g",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
                         }
-                        GlassIconButton(
-                            icon = Icons.Outlined.Share,
-                            contentDescription = "Share invoice",
-                            size = 38.dp,
-                            onClick = {
-                                val shareText = onFormatInvoiceShareText(invoice)
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Suvarna Invoice ${invoice.invoiceNumber}")
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share Invoice"))
-                            },
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            EditorialIconButton(
+                                icon = Icons.Outlined.Print,
+                                contentDescription = "Print invoice PDF",
+                                size = 36.dp,
+                                onClick = {
+                                    activePrintSpec = PrintDocumentSpec.CustomerInvoiceDoc(invoice, customer, cfg)
+                                },
+                            )
+                            EditorialIconButton(
+                                icon = Icons.Outlined.Edit,
+                                contentDescription = "Edit invoice payment or notes",
+                                size = 36.dp,
+                                onClick = { editingInvoice = invoice },
+                            )
+                            EditorialIconButton(
+                                icon = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Delete invoice",
+                                size = 36.dp,
+                                tint = StatusNegative,
+                                onClick = { deletingInvoice = invoice },
+                            )
+                            EditorialIconButton(
+                                icon = Icons.Outlined.Share,
+                                contentDescription = "Share invoice text",
+                                size = 36.dp,
+                                onClick = {
+                                    val shareText = onFormatInvoiceShareText(invoice)
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Suvarna Invoice ${invoice.invoiceNumber}")
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share Invoice"))
+                                },
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = GlassBorder.copy(alpha = 0.14f))
+                    HorizontalDivider(color = HairlineBorder)
 
-                    // Each purchased item shown individually with full breakdown
                     invoice.items.forEachIndexed { idx, line ->
                         Column(modifier = Modifier.padding(vertical = 10.dp)) {
                             Row(
@@ -314,7 +366,7 @@ fun CustomerDetailScreen(
                                 Text(
                                     text = formatInr(line.finalPriceInr.toSafeBigDecimal(), cfg),
                                     style = NumericSmallStyle.copy(fontWeight = FontWeight.SemiBold),
-                                    color = GoldAccent,
+                                    color = ChampagneGoldText,
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -330,11 +382,11 @@ fun CustomerDetailScreen(
                             )
                         }
                         if (idx < invoice.items.lastIndex) {
-                            HorizontalDivider(color = GlassBorder.copy(alpha = 0.08f))
+                            HorizontalDivider(color = HairlineBorder)
                         }
                     }
 
-                    HorizontalDivider(color = GlassBorder.copy(alpha = 0.14f))
+                    HorizontalDivider(color = HairlineBorder)
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -367,6 +419,230 @@ fun CustomerDetailScreen(
             },
         )
     }
+
+    if (showEditCustomerSheet) {
+        EditCustomerSheet(
+            customer = customer,
+            onDismiss = { showEditCustomerSheet = false },
+            onSave = { fullName, phone, address, notes ->
+                onUpdateCustomer(customer.id, fullName, phone, address, notes) {
+                    showEditCustomerSheet = false
+                }
+            },
+        )
+    }
+
+    if (showDeleteCustomerDialog) {
+        EditorialDialog(
+            onDismissRequest = { showDeleteCustomerDialog = false },
+            title = "Delete Customer Profile?",
+            subtitle = "${customer.fullName} · ${customer.customerCode}",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "This permanently removes ${customer.fullName} from your customer directory.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialButton(
+                        text = "Cancel",
+                        style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                        onClick = { showDeleteCustomerDialog = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialButton(
+                        text = "Delete",
+                        icon = Icons.Outlined.DeleteOutline,
+                        style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                        onClick = {
+                            onDeleteCustomer(customer.id) {
+                                showDeleteCustomerDialog = false
+                                onBack()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("confirm_delete_customer_btn"),
+                    )
+                }
+            }
+        }
+    }
+
+    editingInvoice?.let { inv ->
+        EditInvoiceDialog(
+            invoice = inv,
+            onDismiss = { editingInvoice = null },
+            onSave = { paid, method, notes ->
+                onUpdateInvoice(inv, paid, method, notes) {
+                    editingInvoice = null
+                }
+            },
+        )
+    }
+
+    deletingInvoice?.let { inv ->
+        EditorialDialog(
+            onDismissRequest = { deletingInvoice = null },
+            title = "Delete Sales Invoice?",
+            subtitle = "${inv.invoiceNumber} · ${formatInr(inv.subtotalInr.toSafeBigDecimal(), cfg)}",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "This permanently removes invoice ${inv.invoiceNumber}. This action cannot be undone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialButton(
+                        text = "Cancel",
+                        style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                        onClick = { deletingInvoice = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialButton(
+                        text = "Delete",
+                        icon = Icons.Outlined.DeleteOutline,
+                        style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                        onClick = {
+                            onDeleteInvoice(inv.id) { deletingInvoice = null }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    activePrintSpec?.let { spec ->
+        PrintBillAnimationDialog(
+            profile = uiState.profile,
+            spec = spec,
+            onDismiss = { activePrintSpec = null },
+        )
+    }
+}
+
+@Composable
+private fun EditCustomerSheet(
+    customer: Customer,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit,
+) {
+    var fullName by remember { mutableStateOf(customer.fullName) }
+    var phone by remember { mutableStateOf(customer.phone) }
+    var address by remember { mutableStateOf(customer.address) }
+    var notes by remember { mutableStateOf(customer.notes) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    EditorialBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Edit Customer Profile",
+        subtitle = customer.customerCode,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            EditorialInputField(
+                value = fullName,
+                onValueChange = { fullName = it; error = null },
+                label = "Full Name *",
+                errorText = error,
+            )
+            EditorialInputField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = "Phone",
+            )
+            EditorialInputField(
+                value = address,
+                onValueChange = { address = it },
+                label = "Address",
+            )
+            EditorialInputField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = "Notes",
+                singleLine = false,
+            )
+            EditorialButton(
+                text = "Save Customer Changes",
+                onClick = {
+                    if (fullName.isBlank()) {
+                        error = "Customer name is required."
+                    } else {
+                        onSave(fullName, phone, address, notes)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_edit_customer_btn"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditInvoiceDialog(
+    invoice: SaleInvoice,
+    onDismiss: () -> Unit,
+    onSave: (BigDecimal, PaymentMethod, String) -> Unit,
+) {
+    var paidStr by remember { mutableStateOf(invoice.amountPaidInr) }
+    var method by remember { mutableStateOf(PaymentMethod.fromRaw(invoice.paymentMethod)) }
+    var notes by remember { mutableStateOf(invoice.notes) }
+
+    EditorialDialog(
+        onDismissRequest = onDismiss,
+        title = "Update Invoice",
+        subtitle = "${invoice.invoiceNumber} · Total ₹${invoice.subtotalInr}",
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            EditorialInputField(
+                value = paidStr,
+                onValueChange = { paidStr = sanitizeDecimalInput(it) },
+                label = "Total Amount Paid",
+                prefix = "₹",
+                isNumeric = true,
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PaymentMethod.entries.forEach { pm ->
+                    EditorialSelectableChip(
+                        label = pm.label,
+                        selected = pm == method,
+                        onClick = { method = pm },
+                    )
+                }
+            }
+            EditorialInputField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = "Invoice Notes",
+                singleLine = false,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorialButton(
+                    text = "Cancel",
+                    style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                EditorialButton(
+                    text = "Save",
+                    style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                    onClick = { onSave(paidStr.toSafeBigDecimal(), method, notes) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -381,7 +657,7 @@ private fun CustomerPaymentSheet(
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    GlassBottomSheet(
+    EditorialBottomSheet(
         onDismissRequest = onDismiss,
         title = "Record Customer Payment",
         subtitle = "${customer.fullName} (${customer.customerCode})",
@@ -390,27 +666,18 @@ private fun CustomerPaymentSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(false to "Outstanding Settlement", true to "Advance Payment").forEach { (adv, lbl) ->
-                    val active = isAdvance == adv
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(1.dp, if (active) EmeraldAccent else GlassBorder.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                            .clickable { isAdvance = adv }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (active) MintHighlight else TextSecondary)
-                    }
-                }
-            }
+            EditorialSegmentedTabs(
+                tabs = listOf(
+                    "Settlement" to "payment_settlement_tab",
+                    "Advance" to "payment_advance_tab",
+                ),
+                selectedIndex = if (isAdvance) 1 else 0,
+                onSelect = { isAdvance = it == 1 },
+            )
 
-            GlassInputField(
+            EditorialInputField(
                 value = amount,
                 onValueChange = { amount = sanitizeDecimalInput(it); error = null },
                 label = "Amount Received *",
@@ -425,28 +692,22 @@ private fun CustomerPaymentSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PaymentMethod.entries.forEach { pm ->
-                    val active = pm == method
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else GlassSecondary)
-                            .border(1.dp, if (active) EmeraldAccent else GlassBorder.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                            .clickable { method = pm }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    ) {
-                        Text(pm.label, style = MaterialTheme.typography.labelSmall, color = if (active) MintHighlight else TextSecondary)
-                    }
+                    EditorialSelectableChip(
+                        label = pm.label,
+                        selected = pm == method,
+                        onClick = { method = pm },
+                    )
                 }
             }
 
-            GlassInputField(
+            EditorialInputField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "Notes / Reference",
                 placeholder = "UPI ref, receipt number…",
             )
 
-            GlassButton(
+            EditorialButton(
                 text = if (isAdvance) "Record Advance" else "Record Settlement",
                 onClick = {
                     if (amount.toSafeBigDecimal() <= BigDecimal.ZERO) {

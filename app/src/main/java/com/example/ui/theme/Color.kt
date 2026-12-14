@@ -2,35 +2,38 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Suvarna Liquid Glass Color System — Deep Forest Emerald & Champagne Gold
-val DeepForest = Color(0xFF071A14)
-val DarkEmerald = Color(0xFF0C241B)
-val SecondaryForest = Color(0xFF153A2D)
-val ElevatedForest = Color(0xFF1A4536)
+// Suvarna Flat Editorial Minimalist Palette — Pure White + Matte Gold + Hairline Lavender
+val MainBackground = Color(0xFFFFFFFF)         // Pure flat white everywhere
+val SecondaryBackground = Color(0xFFFFFFFF)    // Pure flat white (no gray surfaces)
+val PureSurface = Color(0xFFFFFFFF)            // Pure flat white
 
-// Frosted Glass Surfaces
-val GlassPrimary = Color(0x1AFFFFFF)        // rgba(255, 255, 255, 0.10)
-val GlassSecondary = Color(0x0FFFFFFF)      // rgba(255, 255, 255, 0.06)
-val GlassElevated = Color(0x24FFFFFF)       // rgba(255, 255, 255, 0.14)
-val GlassBorder = Color(0x2EFFFFFF)         // rgba(255, 255, 255, 0.18)
-val GlassHighlight = Color(0x40FFFFFF)      // Subtle specular top edge reflection
-val GlassDarkScrim = Color(0xB8071A14)      // Readable translucent forest backdrop for sheets/dialogs
+// Lavender Accent — ONLY for 1px outlined 12dp icon boxes, minimalist line icons & hairline dividers
+val LavenderAccent = Color(0xFFA699D8)         // #A699D8 lavender outline & line icon stroke
+val SoftLilac = Color(0xFFA699D8)              // Alias for 1dp lavender outlines
+val LavenderInk = Color(0xFFA699D8)            // Lavender line icon & secondary label tint
+val LavenderBorder = Color(0xFFECEAF6)         // #ECEAF6 subtle 1px hairline divider
+val LavenderSurface = Color(0xFFFFFFFF)        // Flat white surface (no heavy lavender fill boxes)
+val LavenderAction = Color(0xFFFFFFFF)         // Flat white secondary pill fill
 
-// Typography Hierarchy
-val TextPrimary = Color(0xFFF5F7F2)
-val TextSecondary = Color(0xFFAAB9AF)
-val TextMuted = Color(0xFF82948A)
+// Matte Gold Accent — ONLY for hero numbers, primary solid pill CTAs, active tab indicator & tiny category labels
+val ChampagneGold = Color(0xFFC8A028)          // Matte gold primary solid pill CTA & active nav/tab indicator
+val ChampagneGoldBright = Color(0xFFD4AF37)    // #D4AF37 gold accent
+val ChampagneGoldText = Color(0xFFC8A028)      // Matte gold for key hero numbers & tiny uppercase labels
+val WarmIvory = Color(0xFFFFFFFF)              // Pure white surface (avoid tinted background blocks)
+val WarmIvoryBorder = Color(0xFFECEAF6)        // Subtle 1px hairline border
 
-// Brand & Semantic Accents
-val EmeraldAccent = Color(0xFF35A879)
-val EmeraldDeep = Color(0xFF1E6E4E)
-val MintHighlight = Color(0xFFA1E2C0)
-val GoldAccent = Color(0xFFD5B56A)
-val GoldMuted = Color(0x33D5B56A)
+// Crisp Editorial Typography & Hairline Dividers (zero drop shadows)
+val TextPrimary = Color(0xFF1E1E24)            // #1E1E24 deep charcoal headings & primary numbers
+val TextSecondary = Color(0xFF7A7A85)          // #7A7A85 muted cool gray helper text & subtitles
+val TextMuted = Color(0xFF9A9AA6)              // Quiet caption gray
+val HairlineBorder = Color(0xFFECEAF6)         // #ECEAF6 subtle 1px lavender-tinted hairline divider
+val SoftShadowColor = Color.Transparent        // Zero drop shadows strictly enforced
+val EditorialScrim = Color(0x471E1E24)
 
-// Functional Status Tones (restrained, never neon)
-val StatusPositive = Color(0xFF52C795)
-val StatusWarning = Color(0xFFD5B56A)
-val StatusNegative = Color(0xFFE07A6E)
-val StatusNegativeContainer = Color(0x29E07A6E)
-val StatusInfo = Color(0xFF7EC8B8)
+// Understated Functional Status Tones (text-only / ultra-clean flat editorial)
+val StatusPositive = Color(0xFF2B7A56)
+val StatusPositiveContainer = Color(0xFFFFFFFF)
+val StatusWarning = Color(0xFFC8A028)
+val StatusWarningContainer = Color(0xFFFFFFFF)
+val StatusNegative = Color(0xFFB84755)
+val StatusNegativeContainer = Color(0xFFFFFFFF)

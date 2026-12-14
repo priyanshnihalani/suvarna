@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="suvarna_deep_forest">#071A14</color>
-    <color name="suvarna_dark_emerald">#0C241B</color>
-    <color name="suvarna_emerald">#35A879</color>
-    <color name="suvarna_gold">#D5B56A</color>
+    <color name="suvarna_alabaster">#FCFBF9</color>
+    <color name="suvarna_lavender">#F0EBF8</color>
+    <color name="suvarna_champagne_gold">#C6A66B</color>
+    <color name="suvarna_ink">#292532</color>
 </resources>

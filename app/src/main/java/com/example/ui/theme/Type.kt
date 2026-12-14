@@ -29,82 +29,95 @@ val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Bold),
 )
 
-/** Tabular numerals style for weights, balances, purity, and INR currency values. */
+/** Crisp bold tabular numeral styles for currency, gold weights, and purity touches. */
+val NumericHeroStyle = TextStyle(
+    fontFamily = InterFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 30.sp,
+    lineHeight = 36.sp,
+    letterSpacing = (-0.7).sp,
+    fontFeatureSettings = "tnum",
+)
+
 val NumericLargeStyle = TextStyle(
     fontFamily = InterFontFamily,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 26.sp,
-    lineHeight = 32.sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 22.sp,
+    lineHeight = 28.sp,
     letterSpacing = (-0.4).sp,
     fontFeatureSettings = "tnum",
 )
 
 val NumericMediumStyle = TextStyle(
     fontFamily = InterFontFamily,
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 18.sp,
-    lineHeight = 24.sp,
-    letterSpacing = (-0.2).sp,
+    fontWeight = FontWeight.Bold,
+    fontSize = 17.sp,
+    lineHeight = 22.sp,
+    letterSpacing = (-0.25).sp,
     fontFeatureSettings = "tnum",
 )
 
 val NumericSmallStyle = TextStyle(
     fontFamily = InterFontFamily,
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 13.sp,
     lineHeight = 18.sp,
-    letterSpacing = 0.sp,
+    letterSpacing = (-0.1).sp,
     fontFeatureSettings = "tnum",
 )
 
+/**
+ * Clean modern sans-serif typography (Manrope + Inter) tailored for Soft Luxury Minimalist UI.
+ */
 val SuvarnaTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = PlayfairDisplayFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.4).sp,
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = PlayfairDisplayFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.2).sp,
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
+        letterSpacing = (-0.4).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = PlayfairDisplayFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = 0.sp,
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = ManropeFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.1).sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = ManropeFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = ManropeFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        letterSpacing = (-0.1).sp,
     ),
     titleSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = ManropeFontFamily,
@@ -129,20 +142,20 @@ val SuvarnaTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 10.5.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.8.sp,
     ),
 )

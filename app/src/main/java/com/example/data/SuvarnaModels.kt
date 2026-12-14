@@ -6,6 +6,67 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+enum class MetalType(
+    val label: String,
+    val fineLabel: String,
+    val defaultTouch: String,
+) {
+    GOLD("Gold", "Fine Gold", "91.60"),
+    SILVER("Silver", "Fine Silver", "92.50");
+
+    companion object {
+        fun fromRaw(raw: String?): MetalType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: GOLD
+    }
+}
+
+enum class PricingMode(val label: String, val shortLabel: String) {
+    TOUCH_PLUS_MAKING_AMOUNT("Carat + Touch + Making (₹)", "Touch + ₹"),
+    CARAT_PLUS_MAKING_PERCENT("Carat + Making (% or ₹)", "Carat + %/₹");
+
+    companion object {
+        fun fromRaw(raw: String?): PricingMode =
+            entries.firstOrNull { it.name == raw } ?: TOUCH_PLUS_MAKING_AMOUNT
+    }
+}
+
+enum class MakingChargeType(val label: String) {
+    AMOUNT("Fixed ₹"),
+    PERCENT("Percentage %");
+
+    companion object {
+        fun fromRaw(raw: String?): MakingChargeType =
+            entries.firstOrNull { it.name == raw } ?: AMOUNT
+    }
+}
+
+enum class OrderStatus(
+    val label: String,
+    val shortLabel: String,
+    val nextActionLabel: String?,
+) {
+    BOOKED("Order Booked", "Booked", "Start Making"),
+    IN_MAKING("In Making", "In Making", "Mark Ready"),
+    READY_FOR_DELIVERY("Ready for Delivery", "Ready", "Mark Delivered"),
+    DELIVERED("Delivered", "Delivered", null),
+    CANCELLED("Cancelled", "Cancelled", null);
+
+    fun nextStatus(): OrderStatus? = when (this) {
+        BOOKED -> IN_MAKING
+        IN_MAKING -> READY_FOR_DELIVERY
+        READY_FOR_DELIVERY -> DELIVERED
+        DELIVERED, CANCELLED -> null
+    }
+
+    val isActive: Boolean
+        get() = this != DELIVERED && this != CANCELLED
+
+    companion object {
+        fun fromRaw(raw: String?): OrderStatus =
+            entries.firstOrNull { it.name == raw } ?: BOOKED
+    }
+}
+
 enum class InventoryStatus(val label: String) {
     AVAILABLE("Available"),
     FROM_MAKER("From Maker"),
@@ -21,6 +82,53 @@ enum class InventoryStatus(val label: String) {
     companion object {
         fun fromRaw(raw: String?): InventoryStatus =
             entries.firstOrNull { it.name == raw } ?: AVAILABLE
+    }
+}
+
+enum class RepairStatus(
+    val label: String,
+    val shortLabel: String,
+    val nextActionLabel: String?,
+) {
+    RECEIVED_FROM_CUSTOMER(
+        label = "Received from Customer",
+        shortLabel = "From Customer",
+        nextActionLabel = "Give to Maker",
+    ),
+    GIVEN_TO_MAKER(
+        label = "Given to Maker",
+        shortLabel = "With Maker",
+        nextActionLabel = "Take from Maker",
+    ),
+    RECEIVED_FROM_MAKER(
+        label = "Received from Maker",
+        shortLabel = "From Maker",
+        nextActionLabel = "Return to Customer",
+    ),
+    RETURNED_TO_CUSTOMER(
+        label = "Returned to Customer",
+        shortLabel = "Returned",
+        nextActionLabel = null,
+    ),
+    CANCELLED_RETURNED(
+        label = "Returned Unrepaired",
+        shortLabel = "Unrepaired",
+        nextActionLabel = null,
+    );
+
+    fun nextStatus(): RepairStatus? = when (this) {
+        RECEIVED_FROM_CUSTOMER -> GIVEN_TO_MAKER
+        GIVEN_TO_MAKER -> RECEIVED_FROM_MAKER
+        RECEIVED_FROM_MAKER -> RETURNED_TO_CUSTOMER
+        RETURNED_TO_CUSTOMER, CANCELLED_RETURNED -> null
+    }
+
+    val isActive: Boolean
+        get() = this != RETURNED_TO_CUSTOMER && this != CANCELLED_RETURNED
+
+    companion object {
+        fun fromRaw(raw: String?): RepairStatus =
+            entries.firstOrNull { it.name == raw } ?: RECEIVED_FROM_CUSTOMER
     }
 }
 
@@ -82,7 +190,9 @@ enum class LedgerStatus {
 
 val JEWELLERY_CATEGORIES = listOf(
     "Necklace", "Bangles", "Ring", "Earrings", "Chain",
-    "Mangalsutra", "Bracelet", "Pendant", "Anklet", "Coin / Bar", "Old Gold", "Other"
+    "Mangalsutra", "Bracelet", "Pendant", "Payal / Anklet",
+    "Toe Ring / Bichhiya", "Silver Utensil", "Idol / Murti",
+    "Coin / Bar", "Old Gold / Silver", "Other"
 )
 
 val EXPENSE_CATEGORIES = listOf(
@@ -97,6 +207,16 @@ val PURITY_PRESETS = listOf(
     "14K (58.5%)" to "58.50",
 )
 
+val SILVER_PURITY_PRESETS = listOf(
+    "999 Fine (99.9%)" to "99.90",
+    "925 Sterling (92.5%)" to "92.50",
+    "800 Silver (80.0%)" to "80.00",
+    "700 Silver (70.0%)" to "70.00",
+)
+
+fun purityPresetsFor(metal: MetalType): List<Pair<String, String>> =
+    if (metal == MetalType.SILVER) SILVER_PURITY_PRESETS else PURITY_PRESETS
+
 @Keep
 @IgnoreExtraProperties
 data class ShopProfile(
@@ -106,7 +226,9 @@ data class ShopProfile(
     val ownerName: String = "Shop Owner",
     val phone: String = "",
     val address: String = "",
+    val logoUri: String = "",
     val defaultGoldRate: String = "7650.00",
+    val defaultSilverRate: String = "96.00",
     val weightPrecision: Long = 3L,
     val currencyPrecision: Long = 2L,
     val roundingMode: String = "HALF_UP",
@@ -151,6 +273,7 @@ data class InventoryItem(
     val itemCode: String = "",
     val name: String = "",
     val category: String = "Necklace",
+    val metalType: String = MetalType.GOLD.name,
     val imageUri: String = "",
     val grossWeightGrams: String = "0",
     val netWeightGrams: String = "0",
@@ -166,29 +289,95 @@ data class InventoryItem(
 
 @Keep
 @IgnoreExtraProperties
+data class RepairItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val repairCode: String = "",
+    val itemName: String = "",
+    val category: String = "Chain",
+    val customerId: String = "",
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val makerId: String = "",
+    val makerName: String = "",
+    val receivedWeightGrams: String = "0",
+    val returnedWeightGrams: String = "0",
+    val purityTouch: String = "91.60",
+    val customerChargeInr: String = "0",
+    val customerPaidInr: String = "0",
+    val makerChargeInr: String = "0",
+    val makerPaidInr: String = "0",
+    val status: String = RepairStatus.RECEIVED_FROM_CUSTOMER.name,
+    val issueDescription: String = "",
+    val notes: String = "",
+    val imageUri: String = "",
+    val receivedDateMillis: Long = 0L,
+    val givenToMakerMillis: Long = 0L,
+    val receivedFromMakerMillis: Long = 0L,
+    val returnedToCustomerMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
 data class SaleLineItem(
     val inventoryItemId: String = "",
+    val metalType: String = MetalType.GOLD.name,
     val itemName: String = "",
     val category: String = "",
     val grossWeightGrams: String = "0",
     val netWeightGrams: String = "0",
+    val caratLabel: String = "",
     val purityTouch: String = "91.60",
     val goldRatePerGram: String = "0",
+    val pricingMode: String = PricingMode.TOUCH_PLUS_MAKING_AMOUNT.name,
+    val makingChargeType: String = MakingChargeType.AMOUNT.name,
+    val makingPercent: String = "0",
     val makingChargesInr: String = "0",
     val stoneChargesInr: String = "0",
     val finalPriceInr: String = "0",
 ) {
     fun toFirestoreMap(): Map<String, Any> = mapOf(
         "inventoryItemId" to inventoryItemId,
+        "metalType" to metalType,
         "itemName" to itemName,
         "category" to category,
         "grossWeightGrams" to grossWeightGrams,
         "netWeightGrams" to netWeightGrams,
+        "caratLabel" to caratLabel,
         "purityTouch" to purityTouch,
         "goldRatePerGram" to goldRatePerGram,
+        "pricingMode" to pricingMode,
+        "makingChargeType" to makingChargeType,
+        "makingPercent" to makingPercent,
         "makingChargesInr" to makingChargesInr,
         "stoneChargesInr" to stoneChargesInr,
         "finalPriceInr" to finalPriceInr,
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class ExchangeOrnamentItem(
+    val metalType: String = MetalType.GOLD.name,
+    val ornamentName: String = "",
+    val category: String = "Bangles",
+    val weightGrams: String = "0",
+    val purityTouch: String = "90.00",
+    val fineWeightGrams: String = "0",
+    val ratePerGram: String = "0",
+    val exchangeValueInr: String = "0",
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "metalType" to metalType,
+        "ornamentName" to ornamentName,
+        "category" to category,
+        "weightGrams" to weightGrams,
+        "purityTouch" to purityTouch,
+        "fineWeightGrams" to fineWeightGrams,
+        "ratePerGram" to ratePerGram,
+        "exchangeValueInr" to exchangeValueInr,
     )
 }
 
@@ -202,12 +391,86 @@ data class SaleInvoice(
     val customerName: String = "",
     val saleDateMillis: Long = 0L,
     val goldRatePerGram: String = "0",
+    val silverRatePerGram: String = "0",
     val items: List<SaleLineItem> = emptyList(),
     val subtotalInr: String = "0",
+    val exchangeMetalType: String = "",
+    val exchangeDescription: String = "",
+    val exchangeWeightGrams: String = "0",
+    val exchangePurityTouch: String = "0",
+    val exchangeRatePerGram: String = "0",
+    val exchangeValueInr: String = "0",
+    val exchangeItems: List<ExchangeOrnamentItem> = emptyList(),
     val amountPaidInr: String = "0",
     val pendingAmountInr: String = "0",
     val paymentMethod: String = PaymentMethod.CASH.name,
     val status: String = "PAID",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class OrderLineItem(
+    val metalType: String = MetalType.GOLD.name,
+    val itemName: String = "",
+    val category: String = "Necklace",
+    val estimatedWeightGrams: String = "0",
+    val caratLabel: String = "22K (91.6%)",
+    val purityTouch: String = "91.60",
+    val ratePerGram: String = "0",
+    val pricingMode: String = PricingMode.TOUCH_PLUS_MAKING_AMOUNT.name,
+    val makingChargeType: String = MakingChargeType.AMOUNT.name,
+    val makingPercent: String = "0",
+    val makingChargesInr: String = "0",
+    val stoneChargesInr: String = "0",
+    val estimatedTotalInr: String = "0",
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "metalType" to metalType,
+        "itemName" to itemName,
+        "category" to category,
+        "estimatedWeightGrams" to estimatedWeightGrams,
+        "caratLabel" to caratLabel,
+        "purityTouch" to purityTouch,
+        "ratePerGram" to ratePerGram,
+        "pricingMode" to pricingMode,
+        "makingChargeType" to makingChargeType,
+        "makingPercent" to makingPercent,
+        "makingChargesInr" to makingChargesInr,
+        "stoneChargesInr" to stoneChargesInr,
+        "estimatedTotalInr" to estimatedTotalInr,
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CustomerOrder(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val orderNumber: String = "",
+    val customerId: String = "",
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val orderDateMillis: Long = 0L,
+    val expectedDeliveryMillis: Long = 0L,
+    val goldRatePerGram: String = "0",
+    val silverRatePerGram: String = "0",
+    val items: List<OrderLineItem> = emptyList(),
+    val estimatedSubtotalInr: String = "0",
+    val advancePaidInr: String = "0",
+    val advancePaymentMethod: String = PaymentMethod.CASH.name,
+    val exchangeMetalType: String = "",
+    val exchangeDescription: String = "",
+    val exchangeWeightGrams: String = "0",
+    val exchangePurityTouch: String = "0",
+    val exchangeRatePerGram: String = "0",
+    val exchangeValueInr: String = "0",
+    val exchangeItems: List<ExchangeOrnamentItem> = emptyList(),
+    val balancePayableInr: String = "0",
+    val status: String = OrderStatus.BOOKED.name,
+    val assignedMakerName: String = "",
     val notes: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,

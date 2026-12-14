@@ -1,12 +1,16 @@
 package com.example
 
 import com.example.data.Customer
+import com.example.data.ExchangeOrnamentItem
 import com.example.data.InventoryItem
 import com.example.data.InventoryStatus
 import com.example.data.LedgerEntry
 import com.example.data.LedgerEntryType
 import com.example.data.LedgerStatus
 import com.example.data.Maker
+import com.example.data.MakingChargeType
+import com.example.data.MetalType
+import com.example.data.PricingMode
 import com.example.data.ReturnRecord
 import com.example.data.SaleInvoice
 import com.example.data.SaleLineItem
@@ -245,4 +249,178 @@ class SuvarnaCalculationsTest {
         assertEquals(0, BigDecimal("90000.00").compareTo(fin.netCashFlowInr))
         assertTrue(fin.expensesByCategory.containsKey("Shop Rent"))
     }
+
+    @Test
+    fun ornamentPricing_supportsBothTouchPlusAmountAndCaratPlusPercentOrAmount() {
+        // Mode 1: Carat + Touch + Fixed Making Amount (Gold 22K: 10g @ 91.6% * ₹7,500 = ₹68,700 + ₹4,500 making + ₹1,000 stone = ₹74,200)
+        val mode1 = BillingCalculator.calculateOrnamentPrice(
+            netWeightGrams = BigDecimal("10.000"),
+            purityTouchPercent = BigDecimal("91.60"),
+            metalRatePerGramInr = BigDecimal("7500.00"),
+            pricingMode = PricingMode.TOUCH_PLUS_MAKING_AMOUNT,
+            makingChargeType = MakingChargeType.AMOUNT,
+            makingInputValue = BigDecimal("4500.00"),
+            stoneChargesInr = BigDecimal("1000.00"),
+        )
+        assertEquals(0, BigDecimal("68700.00").compareTo(mode1.goldValueInr.setScale(2, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("4500.00").compareTo(mode1.resolvedMakingChargesInr.setScale(2, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("74200.00").compareTo(mode1.finalPriceInr.setScale(2, RoundingMode.HALF_UP)))
+
+        // Mode 2A: Carat + Making in % (Silver 925: 100g @ 92.5% * ₹100 = ₹9,250 + 12% making (₹1,110) = ₹10,360)
+        val mode2Pct = BillingCalculator.calculateOrnamentPrice(
+            netWeightGrams = BigDecimal("100.000"),
+            purityTouchPercent = BigDecimal("92.50"),
+            metalRatePerGramInr = BigDecimal("100.00"),
+            pricingMode = PricingMode.CARAT_PLUS_MAKING_PERCENT,
+            makingChargeType = MakingChargeType.PERCENT,
+            makingInputValue = BigDecimal("12.00"),
+            stoneChargesInr = BigDecimal.ZERO,
+        )
+        assertEquals(0, BigDecimal("9250.00").compareTo(mode2Pct.goldValueInr.setScale(2, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("1110.00").compareTo(mode2Pct.resolvedMakingChargesInr.setScale(2, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("10360.00").compareTo(mode2Pct.finalPriceInr.setScale(2, RoundingMode.HALF_UP)))
+
+        // Mode 2B: Carat + Making in fixed ₹ amount
+        val mode2Amt = BillingCalculator.calculateOrnamentPrice(
+            netWeightGrams = BigDecimal("100.000"),
+            purityTouchPercent = BigDecimal("92.50"),
+            metalRatePerGramInr = BigDecimal("100.00"),
+            pricingMode = PricingMode.CARAT_PLUS_MAKING_PERCENT,
+            makingChargeType = MakingChargeType.AMOUNT,
+            makingInputValue = BigDecimal("850.00"),
+        )
+        assertEquals(0, BigDecimal("10100.00").compareTo(mode2Amt.finalPriceInr.setScale(2, RoundingMode.HALF_UP)))
+    }
+
+    @Test
+    fun exchangeValuation_andSilverInventorySeparation() {
+        // Old Gold exchange: 5g @ 90% * ₹7,600 = ₹34,200
+        val goldEx = BillingCalculator.calculateExchangeValue(
+            weightGrams = BigDecimal("5.000"),
+            purityTouchPercent = BigDecimal("90.00"),
+            ratePerGramInr = BigDecimal("7600.00"),
+        )
+        assertEquals(0, BigDecimal("34200.00").compareTo(goldEx.setScale(2, RoundingMode.HALF_UP)))
+
+        // Old Silver exchange: 80g @ 80% * ₹95 = ₹6,080
+        val silverEx = BillingCalculator.calculateExchangeValue(
+            weightGrams = BigDecimal("80.000"),
+            purityTouchPercent = BigDecimal("80.00"),
+            ratePerGramInr = BigDecimal("95.00"),
+        )
+        assertEquals(0, BigDecimal("6080.00").compareTo(silverEx.setScale(2, RoundingMode.HALF_UP)))
+
+        // Overview separates Gold vs Silver stock
+        val overview = BillingCalculator.computeBusinessOverview(
+            makers = emptyList(),
+            customers = emptyList(),
+            inventory = listOf(
+                InventoryItem(id = "g1", metalType = MetalType.GOLD.name, fineGoldGrams = "15.250", status = InventoryStatus.AVAILABLE.name),
+                InventoryItem(id = "s1", metalType = MetalType.SILVER.name, fineGoldGrams = "240.500", status = InventoryStatus.AVAILABLE.name),
+            ),
+            sales = emptyList(),
+            returns = emptyList(),
+            ledger = emptyList(),
+        )
+        assertEquals(0, BigDecimal("15.250").compareTo(overview.goldAvailableGrams))
+        assertEquals(0, BigDecimal("240.500").compareTo(overview.silverAvailableGrams))
+    }
+
+    @Test
+    fun multiOrnamentExchange_differentTouchesPerOrnament_cashAndNewMetalEquivalence() {
+        // 1) Old Gold Bangle: 10.000g @ 90.00% touch, rate ₹7,600/g -> 9.000g fine, ₹68,400
+        val bangleCalc = BillingCalculator.calculateExchangeOrnament(
+            weightGrams = BigDecimal("10.000"),
+            purityTouchPercent = BigDecimal("90.00"),
+            ratePerGramInr = BigDecimal("7600.00"),
+        )
+        assertEquals(0, BigDecimal("9.000").compareTo(bangleCalc.fineWeightGrams.setScale(3, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("68400.00").compareTo(bangleCalc.exchangeValueInr.setScale(2, RoundingMode.HALF_UP)))
+
+        // 2) Old Gold Ring: 5.000g @ 75.00% touch, rate ₹7,600/g -> 3.750g fine, ₹28,500
+        val ringCalc = BillingCalculator.calculateExchangeOrnament(
+            weightGrams = BigDecimal("5.000"),
+            purityTouchPercent = BigDecimal("75.00"),
+            ratePerGramInr = BigDecimal("7600.00"),
+        )
+        assertEquals(0, BigDecimal("3.750").compareTo(ringCalc.fineWeightGrams.setScale(3, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("28500.00").compareTo(ringCalc.exchangeValueInr.setScale(2, RoundingMode.HALF_UP)))
+
+        // 3) Old Silver Payal: 50.000g @ 70.00% touch, rate ₹95/g -> 35.000g fine, ₹3,325
+        val payalCalc = BillingCalculator.calculateExchangeOrnament(
+            weightGrams = BigDecimal("50.000"),
+            purityTouchPercent = BigDecimal("70.00"),
+            ratePerGramInr = BigDecimal("95.00"),
+        )
+        assertEquals(0, BigDecimal("35.000").compareTo(payalCalc.fineWeightGrams.setScale(3, RoundingMode.HALF_UP)))
+        assertEquals(0, BigDecimal("3325.00").compareTo(payalCalc.exchangeValueInr.setScale(2, RoundingMode.HALF_UP)))
+
+        // Combined mixed-metal multi-ornament summary
+        val items = listOf(
+            ExchangeOrnamentItem(
+                ornamentName = "Old Bangle",
+                category = "Bangles",
+                metalType = MetalType.GOLD.name,
+                weightGrams = "10.000",
+                purityTouch = "90.00",
+                fineWeightGrams = "9.000",
+                ratePerGram = "7600.00",
+                exchangeValueInr = "68400.00",
+            ),
+            ExchangeOrnamentItem(
+                ornamentName = "Old Ring",
+                category = "Ring",
+                metalType = MetalType.GOLD.name,
+                weightGrams = "5.000",
+                purityTouch = "75.00",
+                fineWeightGrams = "3.750",
+                ratePerGram = "7600.00",
+                exchangeValueInr = "28500.00",
+            ),
+            ExchangeOrnamentItem(
+                ornamentName = "Old Payal",
+                category = "Payal",
+                metalType = MetalType.SILVER.name,
+                weightGrams = "50.000",
+                purityTouch = "70.00",
+                fineWeightGrams = "35.000",
+                ratePerGram = "95.00",
+                exchangeValueInr = "3325.00",
+            ),
+        )
+        val summary = BillingCalculator.summarizeExchangeOrnaments(items)
+        assertEquals(3, summary.itemCount)
+        assertEquals(2, summary.goldItemCount)
+        assertEquals(1, summary.silverItemCount)
+        assertEquals(0, BigDecimal("15.000").compareTo(summary.totalOldGoldWeightGrams))
+        assertEquals(0, BigDecimal("12.750").compareTo(summary.totalOldFineGoldGrams))
+        assertEquals(0, BigDecimal("96900.00").compareTo(summary.totalOldGoldValueInr))
+        assertEquals(0, BigDecimal("50.000").compareTo(summary.totalOldSilverWeightGrams))
+        assertEquals(0, BigDecimal("35.000").compareTo(summary.totalOldFineSilverGrams))
+        assertEquals(0, BigDecimal("3325.00").compareTo(summary.totalOldSilverValueInr))
+        assertEquals(0, BigDecimal("100225.00").compareTo(summary.totalExchangeValueInr))
+        assertEquals(MetalType.GOLD.name, summary.dominantMetalType)
+
+        // Effective weighted average touch across the 2 old gold ornaments: 12.750 / 15.000 * 100 = 85.00%
+        val avgGoldTouch = BillingCalculator.effectiveAverageTouch(
+            totalFineGrams = summary.totalOldFineGoldGrams,
+            totalWeightGrams = summary.totalOldGoldWeightGrams,
+        )
+        assertEquals(0, BigDecimal("85.00").compareTo(avgGoldTouch.setScale(2, RoundingMode.HALF_UP)))
+
+        // Equivalent new 22K (91.60%) Gold weight from 12.750g fine gold = 13.9192g
+        val equiv22kGold = BillingCalculator.equivalentNewMetalWeight(
+            fineMetalGrams = summary.totalOldFineGoldGrams,
+            targetTouchPercent = BigDecimal("91.60"),
+        )
+        assertEquals(BigDecimal("13.9192"), equiv22kGold.setScale(4, RoundingMode.HALF_UP))
+
+        // Equivalent new 925 Sterling (92.50%) Silver weight from 35.000g fine silver = 37.8378g
+        val equiv925Silver = BillingCalculator.equivalentNewMetalWeight(
+            fineMetalGrams = summary.totalOldFineSilverGrams,
+            targetTouchPercent = BigDecimal("92.50"),
+        )
+        assertEquals(BigDecimal("37.8378"), equiv925Silver.setScale(4, RoundingMode.HALF_UP))
+    }
 }
+

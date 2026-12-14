@@ -10,7 +10,9 @@
         "ownerName": { "type": "string", "description": "Owner display name." },
         "phone": { "type": "string", "description": "Shop contact phone." },
         "address": { "type": "string", "description": "Shop physical address." },
+        "logoUri": { "type": "string", "description": "Local file path or URI for uploaded shop logo used in PDF bills." },
         "defaultGoldRate": { "type": "string", "description": "Default 24K gold rate per gram as decimal string." },
+        "defaultSilverRate": { "type": "string", "description": "Default 999 fine silver rate per gram as decimal string." },
         "weightPrecision": { "type": "integer", "description": "Display decimal places for weight (2-4)." },
         "currencyPrecision": { "type": "integer", "description": "Display decimal places for currency (0-2)." },
         "roundingMode": { "type": "string", "enum": ["HALF_UP", "UP", "DOWN", "HALF_EVEN"] },
@@ -61,6 +63,7 @@
         "itemCode": { "type": "string" },
         "name": { "type": "string" },
         "category": { "type": "string" },
+        "metalType": { "type": "string", "enum": ["GOLD", "SILVER"] },
         "imageUri": { "type": "string" },
         "grossWeightGrams": { "type": "string" },
         "netWeightGrams": { "type": "string" },
@@ -78,9 +81,51 @@
       },
       "required": ["userId", "itemCode", "name", "category", "grossWeightGrams", "netWeightGrams", "purityTouch", "fineGoldGrams", "makingChargesInr", "purchaseCostInr", "status", "createdAt", "updatedAt"]
     },
+    "RepairItem": {
+      "title": "RepairItem",
+      "description": "Customer jewellery repair job tracking handover to maker, return from maker, customer return, and repair charges.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "repairCode": { "type": "string" },
+        "itemName": { "type": "string" },
+        "category": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "makerId": { "type": "string" },
+        "makerName": { "type": "string" },
+        "receivedWeightGrams": { "type": "string" },
+        "returnedWeightGrams": { "type": "string" },
+        "purityTouch": { "type": "string" },
+        "customerChargeInr": { "type": "string" },
+        "customerPaidInr": { "type": "string" },
+        "makerChargeInr": { "type": "string" },
+        "makerPaidInr": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["RECEIVED_FROM_CUSTOMER", "GIVEN_TO_MAKER", "RECEIVED_FROM_MAKER", "RETURNED_TO_CUSTOMER", "CANCELLED_RETURNED"]
+        },
+        "issueDescription": { "type": "string" },
+        "notes": { "type": "string" },
+        "imageUri": { "type": "string" },
+        "receivedDateMillis": { "type": "integer" },
+        "givenToMakerMillis": { "type": "integer" },
+        "receivedFromMakerMillis": { "type": "integer" },
+        "returnedToCustomerMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "repairCode", "itemName", "category", "customerName",
+        "receivedWeightGrams", "returnedWeightGrams", "purityTouch",
+        "customerChargeInr", "customerPaidInr", "makerChargeInr", "makerPaidInr",
+        "status", "receivedDateMillis", "createdAt", "updatedAt"
+      ]
+    },
     "SaleInvoice": {
       "title": "SaleInvoice",
-      "description": "Immutable customer sale invoice supporting multiple jewellery line items and payment tracking.",
+      "description": "Customer sale invoice supporting multiple jewellery line items and payment tracking.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -89,8 +134,16 @@
         "customerName": { "type": "string" },
         "saleDateMillis": { "type": "integer" },
         "goldRatePerGram": { "type": "string" },
-        "items": { "type": "array", "description": "Bounded list (max 30) of sold jewellery line item maps." },
+        "silverRatePerGram": { "type": "string" },
+        "items": { "type": "array", "description": "Bounded list (max 30) of sold gold/silver ornament line item maps." },
         "subtotalInr": { "type": "string" },
+        "exchangeMetalType": { "type": "string", "enum": ["", "GOLD", "SILVER"] },
+        "exchangeDescription": { "type": "string" },
+        "exchangeWeightGrams": { "type": "string" },
+        "exchangePurityTouch": { "type": "string" },
+        "exchangeRatePerGram": { "type": "string" },
+        "exchangeValueInr": { "type": "string" },
+        "exchangeItems": { "type": "array", "description": "Bounded list (max 30) of old gold/silver exchange ornaments, each with its own touch %, weight, fine weight, rate, and exchange credit." },
         "amountPaidInr": { "type": "string" },
         "pendingAmountInr": { "type": "string" },
         "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "OTHER"] },
@@ -100,6 +153,46 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "invoiceNumber", "customerId", "customerName", "saleDateMillis", "goldRatePerGram", "items", "subtotalInr", "amountPaidInr", "pendingAmountInr", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerOrder": {
+      "title": "CustomerOrder",
+      "description": "Custom gold or silver ornament order taken from customer with dual pricing modes, advance payment, and gold/silver exchange support.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "orderDateMillis": { "type": "integer" },
+        "expectedDeliveryMillis": { "type": "integer" },
+        "goldRatePerGram": { "type": "string" },
+        "silverRatePerGram": { "type": "string" },
+        "items": { "type": "array", "description": "Bounded list (max 30) of ordered gold/silver ornament maps." },
+        "estimatedSubtotalInr": { "type": "string" },
+        "advancePaidInr": { "type": "string" },
+        "advancePaymentMethod": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "OTHER"] },
+        "exchangeMetalType": { "type": "string", "enum": ["", "GOLD", "SILVER"] },
+        "exchangeDescription": { "type": "string" },
+        "exchangeWeightGrams": { "type": "string" },
+        "exchangePurityTouch": { "type": "string" },
+        "exchangeRatePerGram": { "type": "string" },
+        "exchangeValueInr": { "type": "string" },
+        "exchangeItems": { "type": "array", "description": "Bounded list (max 30) of old gold/silver exchange ornaments, each with its own touch %, weight, fine weight, rate, and exchange credit." },
+        "balancePayableInr": { "type": "string" },
+        "status": { "type": "string", "enum": ["BOOKED", "IN_MAKING", "READY_FOR_DELIVERY", "DELIVERED", "CANCELLED"] },
+        "assignedMakerName": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "orderNumber", "customerName", "orderDateMillis",
+        "goldRatePerGram", "silverRatePerGram", "items",
+        "estimatedSubtotalInr", "advancePaidInr", "advancePaymentMethod",
+        "exchangeValueInr", "balancePayableInr", "status",
+        "createdAt", "updatedAt"
+      ]
     },
     "ReturnRecord": {
       "title": "ReturnRecord",
@@ -129,12 +222,12 @@
     },
     "LedgerEntry": {
       "title": "LedgerEntry",
-      "description": "Centralized audit-safe financial and gold transaction record. Never deleted; corrected via linked reversal entries.",
+      "description": "Centralized financial and gold transaction record with edit, delete, and reversal support.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
         "referenceCode": { "type": "string" },
-        "category": { "type": "string", "enum": ["GOLD", "MONEY", "MAKER", "CUSTOMER", "SALE", "RETURN", "EXPENSE", "INCOME"] },
+        "category": { "type": "string", "enum": ["GOLD", "SILVER", "MONEY", "MAKER", "CUSTOMER", "SALE", "ORDER", "RETURN", "EXPENSE", "INCOME", "REPAIR"] },
         "entryType": {
           "type": "string",
           "enum": [
@@ -178,7 +271,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/ShopProfile" },
-      "description": "Shop profile and display calculation settings owned by the authenticated user."
+      "description": "Shop profile, logo, and display calculation settings owned by the authenticated user."
     },
     "/users/{userId}/makers/{makerId}": {
       "schema": { "$ref": "#/entities/Maker" },
@@ -192,9 +285,17 @@
       "schema": { "$ref": "#/entities/InventoryItem" },
       "description": "Jewellery inventory items owned by the authenticated shop user."
     },
+    "/users/{userId}/repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/RepairItem" },
+      "description": "Jewellery repair jobs tracking status flow and prices between customer and maker."
+    },
     "/users/{userId}/sales/{saleId}": {
       "schema": { "$ref": "#/entities/SaleInvoice" },
-      "description": "Preserved sales invoices owned by the authenticated shop user."
+      "description": "Sales invoices owned by the authenticated shop user."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CustomerOrder" },
+      "description": "Custom gold and silver ornament orders placed by customers with advance and exchange tracking."
     },
     "/users/{userId}/returns/{returnId}": {
       "schema": { "$ref": "#/entities/ReturnRecord" },
@@ -202,7 +303,7 @@
     },
     "/users/{userId}/ledger/{entryId}": {
       "schema": { "$ref": "#/entities/LedgerEntry" },
-      "description": "Audit-safe financial and gold transaction history owned by the authenticated shop user."
+      "description": "Financial and gold transaction history owned by the authenticated shop user."
     }
   }
 }

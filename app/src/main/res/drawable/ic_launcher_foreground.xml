@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_suvarna_icon_1797241068147"
+        android:drawable="@drawable/ic_suvarna_editorial_icon_1797245633361"
         android:gravity="center" />
 </layer-list>

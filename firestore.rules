@@ -40,6 +40,18 @@ service cloud.firestore {
       return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isOptDecimalStr(data, key) {
+      return !(key in data) || data[key] == null || isDecimalStr(data[key]);
+    }
+
+    function isOptMetalType(data, key) {
+      return !(key in data) || data[key] == null || data[key] in ['', 'GOLD', 'SILVER'];
+    }
+
+    function isOptList(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is list && data[key].size() <= maxLen);
+    }
+
     // Entity Validation Blueprints
     function isValidShopProfile(data, userId) {
       return data.userId == userId &&
@@ -47,10 +59,51 @@ service cloud.firestore {
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
         isOptString(data, 'phone', 40) &&
         isOptString(data, 'address', 300) &&
+        isOptString(data, 'logoUri', 1000) &&
         isDecimalStr(data.defaultGoldRate) &&
+        isOptDecimalStr(data, 'defaultSilverRate') &&
         data.weightPrecision is int && data.weightPrecision >= 2 && data.weightPrecision <= 4 &&
         data.currencyPrecision is int && data.currencyPrecision >= 0 && data.currencyPrecision <= 2 &&
         data.roundingMode in ['HALF_UP', 'UP', 'DOWN', 'HALF_EVEN'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isOptNonNegInt(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is int && data[key] >= 0);
+    }
+
+    function isValidRepairItem(data, userId) {
+      return data.userId == userId &&
+        data.repairCode is string && data.repairCode.size() >= 1 && data.repairCode.size() <= 48 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isOptString(data, 'customerId', 128) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        isOptString(data, 'customerPhone', 40) &&
+        isOptString(data, 'makerId', 128) &&
+        isOptString(data, 'makerName', 120) &&
+        isDecimalStr(data.receivedWeightGrams) &&
+        isDecimalStr(data.returnedWeightGrams) &&
+        isDecimalStr(data.purityTouch) &&
+        isDecimalStr(data.customerChargeInr) &&
+        isDecimalStr(data.customerPaidInr) &&
+        isDecimalStr(data.makerChargeInr) &&
+        isDecimalStr(data.makerPaidInr) &&
+        data.status in [
+          'RECEIVED_FROM_CUSTOMER',
+          'GIVEN_TO_MAKER',
+          'RECEIVED_FROM_MAKER',
+          'RETURNED_TO_CUSTOMER',
+          'CANCELLED_RETURNED'
+        ] &&
+        isOptString(data, 'issueDescription', 500) &&
+        isOptString(data, 'notes', 500) &&
+        isOptString(data, 'imageUri', 1000) &&
+        data.receivedDateMillis is int && data.receivedDateMillis > 0 &&
+        isOptNonNegInt(data, 'givenToMakerMillis') &&
+        isOptNonNegInt(data, 'receivedFromMakerMillis') &&
+        isOptNonNegInt(data, 'returnedToCustomerMillis') &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -83,6 +136,7 @@ service cloud.firestore {
         data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 48 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isOptMetalType(data, 'metalType') &&
         isOptString(data, 'imageUri', 1000) &&
         isDecimalStr(data.grossWeightGrams) &&
         isDecimalStr(data.netWeightGrams) &&
@@ -107,12 +161,49 @@ service cloud.firestore {
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
         data.saleDateMillis is int && data.saleDateMillis > 0 &&
         isDecimalStr(data.goldRatePerGram) &&
+        isOptDecimalStr(data, 'silverRatePerGram') &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map &&
         isDecimalStr(data.subtotalInr) &&
+        isOptMetalType(data, 'exchangeMetalType') &&
+        isOptString(data, 'exchangeDescription', 200) &&
+        isOptDecimalStr(data, 'exchangeWeightGrams') &&
+        isOptDecimalStr(data, 'exchangePurityTouch') &&
+        isOptDecimalStr(data, 'exchangeRatePerGram') &&
+        isOptDecimalStr(data, 'exchangeValueInr') &&
+        isOptList(data, 'exchangeItems', 30) &&
         isDecimalStr(data.amountPaidInr) &&
         isDecimalStr(data.pendingAmountInr) &&
         data.paymentMethod in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'] &&
         data.status in ['PAID', 'PARTIAL', 'UNPAID', 'RETURNED'] &&
+        isOptString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomerOrder(data, userId) {
+      return data.userId == userId &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 48 &&
+        isOptString(data, 'customerId', 128) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        isOptString(data, 'customerPhone', 40) &&
+        data.orderDateMillis is int && data.orderDateMillis > 0 &&
+        isOptNonNegInt(data, 'expectedDeliveryMillis') &&
+        isDecimalStr(data.goldRatePerGram) &&
+        isDecimalStr(data.silverRatePerGram) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map &&
+        isDecimalStr(data.estimatedSubtotalInr) &&
+        isDecimalStr(data.advancePaidInr) &&
+        data.advancePaymentMethod in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'] &&
+        isOptMetalType(data, 'exchangeMetalType') &&
+        isOptString(data, 'exchangeDescription', 200) &&
+        isOptDecimalStr(data, 'exchangeWeightGrams') &&
+        isOptDecimalStr(data, 'exchangePurityTouch') &&
+        isOptDecimalStr(data, 'exchangeRatePerGram') &&
+        isDecimalStr(data.exchangeValueInr) &&
+        isOptList(data, 'exchangeItems', 30) &&
+        isDecimalStr(data.balancePayableInr) &&
+        data.status in ['BOOKED', 'IN_MAKING', 'READY_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'] &&
+        isOptString(data, 'assignedMakerName', 120) &&
         isOptString(data, 'notes', 500) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -142,7 +233,7 @@ service cloud.firestore {
     function isValidLedgerEntry(data, userId) {
       return data.userId == userId &&
         data.referenceCode is string && data.referenceCode.size() >= 1 && data.referenceCode.size() <= 48 &&
-        data.category in ['GOLD', 'MONEY', 'MAKER', 'CUSTOMER', 'SALE', 'RETURN', 'EXPENSE', 'INCOME'] &&
+        data.category in ['GOLD', 'SILVER', 'MONEY', 'MAKER', 'CUSTOMER', 'SALE', 'ORDER', 'RETURN', 'EXPENSE', 'INCOME', 'REPAIR'] &&
         data.entryType in [
           'GOLD_ISSUED_TO_MAKER',
           'FINISHED_JEWELLERY_RECEIVED',
@@ -190,7 +281,8 @@ service cloud.firestore {
           'weightPrecision', 'currencyPrecision', 'roundingMode', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'userId', 'shopName', 'ownerName', 'phone', 'address', 'defaultGoldRate',
+          'userId', 'shopName', 'ownerName', 'phone', 'address', 'logoUri',
+          'defaultGoldRate', 'defaultSilverRate',
           'weightPrecision', 'currencyPrecision', 'roundingMode', 'createdAt', 'updatedAt'
         ]) &&
         isValidShopProfile(incoming(), userId);
@@ -201,7 +293,8 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'shopName', 'ownerName', 'phone', 'address', 'defaultGoldRate',
+          'shopName', 'ownerName', 'phone', 'address', 'logoUri',
+          'defaultGoldRate', 'defaultSilverRate',
           'weightPrecision', 'currencyPrecision', 'roundingMode', 'updatedAt'
         ]);
 
@@ -275,7 +368,7 @@ service cloud.firestore {
             'createdAt', 'updatedAt'
           ]) &&
           incoming().keys().hasOnly([
-            'userId', 'itemCode', 'name', 'category', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
+            'userId', 'itemCode', 'name', 'category', 'metalType', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
             'purityTouch', 'fineGoldGrams', 'makingChargesInr', 'purchaseCostInr', 'status',
             'makerOrSupplierRef', 'createdAt', 'updatedAt'
           ]) &&
@@ -290,7 +383,7 @@ service cloud.firestore {
           (
             // Action: Edit full item details
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'category', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
+              'name', 'category', 'metalType', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
               'purityTouch', 'fineGoldGrams', 'makingChargesInr', 'purchaseCostInr',
               'status', 'makerOrSupplierRef', 'updatedAt'
             ]) ||
@@ -301,7 +394,47 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(itemId);
       }
 
-      // Sales Invoices (never deleted; preserved for audit & return history)
+      // Repair Jobs (Customer <-> Maker lifecycle and pricing)
+      match /repairs/{repairId} {
+        allow get: if isOwner(userId) && isValidId(repairId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(repairId) &&
+          incoming().keys().hasAll([
+            'userId', 'repairCode', 'itemName', 'category', 'customerName',
+            'receivedWeightGrams', 'returnedWeightGrams', 'purityTouch',
+            'customerChargeInr', 'customerPaidInr', 'makerChargeInr', 'makerPaidInr',
+            'status', 'receivedDateMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'repairCode', 'itemName', 'category', 'customerId', 'customerName',
+            'customerPhone', 'makerId', 'makerName', 'receivedWeightGrams', 'returnedWeightGrams',
+            'purityTouch', 'customerChargeInr', 'customerPaidInr', 'makerChargeInr', 'makerPaidInr',
+            'status', 'issueDescription', 'notes', 'imageUri', 'receivedDateMillis',
+            'givenToMakerMillis', 'receivedFromMakerMillis', 'returnedToCustomerMillis',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidRepairItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(repairId) &&
+          isValidRepairItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().repairCode == existing().repairCode &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemName', 'category', 'customerId', 'customerName', 'customerPhone',
+            'makerId', 'makerName', 'receivedWeightGrams', 'returnedWeightGrams',
+            'purityTouch', 'customerChargeInr', 'customerPaidInr', 'makerChargeInr', 'makerPaidInr',
+            'status', 'issueDescription', 'notes', 'imageUri', 'receivedDateMillis',
+            'givenToMakerMillis', 'receivedFromMakerMillis', 'returnedToCustomerMillis', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(repairId);
+      }
+
+      // Sales Invoices
       match /sales/{saleId} {
         allow get: if isOwner(userId) && isValidId(saleId);
         allow list: if isOwner(userId);
@@ -315,7 +448,10 @@ service cloud.firestore {
           ]) &&
           incoming().keys().hasOnly([
             'userId', 'invoiceNumber', 'customerId', 'customerName', 'saleDateMillis',
-            'goldRatePerGram', 'items', 'subtotalInr', 'amountPaidInr', 'pendingAmountInr',
+            'goldRatePerGram', 'silverRatePerGram', 'items', 'subtotalInr',
+            'exchangeMetalType', 'exchangeDescription', 'exchangeWeightGrams',
+            'exchangePurityTouch', 'exchangeRatePerGram', 'exchangeValueInr', 'exchangeItems',
+            'amountPaidInr', 'pendingAmountInr',
             'paymentMethod', 'status', 'notes', 'createdAt', 'updatedAt'
           ]) &&
           isValidSale(incoming(), userId);
@@ -328,10 +464,10 @@ service cloud.firestore {
           incoming().customerId == existing().customerId &&
           incoming().createdAt == existing().createdAt &&
           (
-            // Action: Record payment settlement against invoice
+            // Action: Record payment settlement or edit invoice payment/notes
             (existing().status != 'RETURNED' &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'amountPaidInr', 'pendingAmountInr', 'status', 'notes', 'updatedAt'
+                'amountPaidInr', 'pendingAmountInr', 'paymentMethod', 'status', 'notes', 'updatedAt'
               ])) ||
             // Action: Mark invoice as having linked return/exchange
             (existing().status != 'RETURNED' &&
@@ -339,10 +475,53 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
           );
 
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidId(saleId);
       }
 
-      // Return & Exchange Records (immutable audit records linked to original sales)
+      // Custom Ornament Orders (Gold & Silver, Dual Pricing, Advance & Exchange)
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(orderId) &&
+          incoming().keys().hasAll([
+            'userId', 'orderNumber', 'customerName', 'orderDateMillis',
+            'goldRatePerGram', 'silverRatePerGram', 'items',
+            'estimatedSubtotalInr', 'advancePaidInr', 'advancePaymentMethod',
+            'exchangeValueInr', 'balancePayableInr', 'status',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+            'orderDateMillis', 'expectedDeliveryMillis', 'goldRatePerGram', 'silverRatePerGram',
+            'items', 'estimatedSubtotalInr', 'advancePaidInr', 'advancePaymentMethod',
+            'exchangeMetalType', 'exchangeDescription', 'exchangeWeightGrams',
+            'exchangePurityTouch', 'exchangeRatePerGram', 'exchangeValueInr', 'exchangeItems',
+            'balancePayableInr', 'status', 'assignedMakerName', 'notes',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidCustomerOrder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(orderId) &&
+          isValidCustomerOrder(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().orderNumber == existing().orderNumber &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerId', 'customerName', 'customerPhone', 'expectedDeliveryMillis',
+            'goldRatePerGram', 'silverRatePerGram', 'items', 'estimatedSubtotalInr',
+            'advancePaidInr', 'advancePaymentMethod', 'exchangeMetalType',
+            'exchangeDescription', 'exchangeWeightGrams', 'exchangePurityTouch',
+            'exchangeRatePerGram', 'exchangeValueInr', 'exchangeItems', 'balancePayableInr',
+            'status', 'assignedMakerName', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      // Return & Exchange Records
       match /returns/{returnId} {
         allow get: if isOwner(userId) && isValidId(returnId);
         allow list: if isOwner(userId);
@@ -369,12 +548,14 @@ service cloud.firestore {
           incoming().userId == existing().userId &&
           incoming().originalSaleId == existing().originalSaleId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['itemDisposition', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'reason', 'refundAmountInr', 'exchangeValueInr', 'finalSettlementInr', 'itemDisposition', 'updatedAt'
+          ]);
 
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidId(returnId);
       }
 
-      // Centralized Audit Ledger (never deleted; corrections use linked REVERSAL entries)
+      // Centralized Audit Ledger (supports owner edit of active entries, deletion, and terminal REVERSED state lock)
       match /ledger/{entryId} {
         allow get: if isOwner(userId) && isValidId(entryId);
         allow list: if isOwner(userId);
@@ -399,12 +580,21 @@ service cloud.firestore {
           isValidId(entryId) &&
           isValidLedgerEntry(incoming(), userId) &&
           incoming().userId == existing().userId &&
+          incoming().referenceCode == existing().referenceCode &&
           incoming().createdAt == existing().createdAt &&
           existing().status == 'POSTED' &&
-          incoming().status == 'REVERSED' &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+          (
+            (incoming().status == 'REVERSED' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (incoming().status == 'POSTED' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'personName', 'jobReference', 'goldWeightGrams', 'purityTouch',
+                'fineGoldGrams', 'cashAmountInr', 'paymentMethod', 'expenseCategory',
+                'notes', 'entryDateMillis', 'updatedAt'
+              ]))
+          );
 
-        allow delete: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
       }
     }
   }

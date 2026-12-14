@@ -1,12 +1,16 @@
 package com.example.domain
 
 import com.example.data.Customer
+import com.example.data.ExchangeOrnamentItem
 import com.example.data.InventoryItem
 import com.example.data.InventoryStatus
 import com.example.data.LedgerEntry
 import com.example.data.LedgerEntryType
 import com.example.data.LedgerStatus
 import com.example.data.Maker
+import com.example.data.MakingChargeType
+import com.example.data.MetalType
+import com.example.data.PricingMode
 import com.example.data.ReturnRecord
 import com.example.data.SaleInvoice
 import java.math.BigDecimal
@@ -26,6 +30,7 @@ object BillingCalculator {
     data class LineItemCalculation(
         val fineWeightGrams: BigDecimal,
         val goldValueInr: BigDecimal,
+        val resolvedMakingChargesInr: BigDecimal = BigDecimal.ZERO,
         val finalPriceInr: BigDecimal,
     )
 
@@ -44,8 +49,193 @@ object BillingCalculator {
         return LineItemCalculation(
             fineWeightGrams = fineWeight,
             goldValueInr = goldValue,
+            resolvedMakingChargesInr = makingChargesInr,
             finalPriceInr = finalPrice,
         )
+    }
+
+    /**
+     * Exact pricing engine for Gold & Silver ornaments supporting both charging modes:
+     * 1) TOUCH_PLUS_MAKING_AMOUNT: Net Wt * (Touch% / 100) * Metal Rate + Making Amount (₹) + Stone (₹)
+     * 2) CARAT_PLUS_MAKING_PERCENT: Net Wt * (Carat Purity% / 100) * Metal Rate + Making (% of metal value OR fixed ₹) + Stone (₹)
+     */
+    fun calculateOrnamentPrice(
+        netWeightGrams: BigDecimal,
+        purityTouchPercent: BigDecimal,
+        metalRatePerGramInr: BigDecimal,
+        pricingMode: PricingMode,
+        makingChargeType: MakingChargeType,
+        makingInputValue: BigDecimal,
+        stoneChargesInr: BigDecimal = BigDecimal.ZERO,
+    ): LineItemCalculation {
+        val fineWeight = netWeightGrams
+            .multiply(purityTouchPercent, INTERNAL_MC)
+            .divide(HUNDRED, INTERNAL_MC)
+        val metalValue = fineWeight.multiply(metalRatePerGramInr, INTERNAL_MC)
+        val makingInr = if (pricingMode == PricingMode.CARAT_PLUS_MAKING_PERCENT &&
+            makingChargeType == MakingChargeType.PERCENT
+        ) {
+            metalValue.multiply(makingInputValue, INTERNAL_MC).divide(HUNDRED, INTERNAL_MC)
+        } else {
+            makingInputValue
+        }
+        val finalPrice = metalValue.add(makingInr).add(stoneChargesInr)
+        return LineItemCalculation(
+            fineWeightGrams = fineWeight,
+            goldValueInr = metalValue,
+            resolvedMakingChargesInr = makingInr,
+            finalPriceInr = finalPrice,
+        )
+    }
+
+    fun calculateExchangeValue(
+        weightGrams: BigDecimal,
+        purityTouchPercent: BigDecimal,
+        ratePerGramInr: BigDecimal,
+    ): BigDecimal {
+        if (weightGrams <= BigDecimal.ZERO || purityTouchPercent <= BigDecimal.ZERO || ratePerGramInr <= BigDecimal.ZERO) {
+            return BigDecimal.ZERO
+        }
+        return weightGrams
+            .multiply(purityTouchPercent, INTERNAL_MC)
+            .divide(HUNDRED, INTERNAL_MC)
+            .multiply(ratePerGramInr, INTERNAL_MC)
+    }
+
+    data class ExchangeOrnamentCalc(
+        val fineWeightGrams: BigDecimal,
+        val exchangeValueInr: BigDecimal,
+    )
+
+    data class ExchangeSummary(
+        val itemCount: Int,
+        val goldItemCount: Int,
+        val silverItemCount: Int,
+        val totalOldGoldWeightGrams: BigDecimal,
+        val totalOldFineGoldGrams: BigDecimal,
+        val totalOldGoldValueInr: BigDecimal,
+        val totalOldSilverWeightGrams: BigDecimal,
+        val totalOldFineSilverGrams: BigDecimal,
+        val totalOldSilverValueInr: BigDecimal,
+        val totalWeightGrams: BigDecimal,
+        val totalFineWeightGrams: BigDecimal,
+        val totalExchangeValueInr: BigDecimal,
+    ) {
+        val dominantMetalType: String
+            get() = when {
+                goldItemCount > 0 && silverItemCount == 0 -> MetalType.GOLD.name
+                silverItemCount > 0 && goldItemCount == 0 -> MetalType.SILVER.name
+                totalOldGoldValueInr >= totalOldSilverValueInr && goldItemCount > 0 -> MetalType.GOLD.name
+                silverItemCount > 0 -> MetalType.SILVER.name
+                else -> ""
+            }
+    }
+
+    fun calculateExchangeOrnament(
+        weightGrams: BigDecimal,
+        purityTouchPercent: BigDecimal,
+        ratePerGramInr: BigDecimal,
+    ): ExchangeOrnamentCalc {
+        if (weightGrams <= BigDecimal.ZERO || purityTouchPercent <= BigDecimal.ZERO) {
+            return ExchangeOrnamentCalc(BigDecimal.ZERO, BigDecimal.ZERO)
+        }
+        val fineWt = weightGrams
+            .multiply(purityTouchPercent, INTERNAL_MC)
+            .divide(HUNDRED, INTERNAL_MC)
+        val valueInr = if (ratePerGramInr > BigDecimal.ZERO) {
+            fineWt.multiply(ratePerGramInr, INTERNAL_MC)
+        } else {
+            BigDecimal.ZERO
+        }
+        return ExchangeOrnamentCalc(
+            fineWeightGrams = fineWt,
+            exchangeValueInr = valueInr,
+        )
+    }
+
+    fun summarizeExchangeOrnaments(items: List<ExchangeOrnamentItem>): ExchangeSummary {
+        var goldCount = 0
+        var silverCount = 0
+        var goldWt = BigDecimal.ZERO
+        var goldFine = BigDecimal.ZERO
+        var goldVal = BigDecimal.ZERO
+        var silverWt = BigDecimal.ZERO
+        var silverFine = BigDecimal.ZERO
+        var silverVal = BigDecimal.ZERO
+
+        for (item in items) {
+            val wt = item.weightGrams.toSafeBigDecimal()
+            val touch = item.purityTouch.toSafeBigDecimal()
+            val rate = item.ratePerGram.toSafeBigDecimal()
+            val storedFine = item.fineWeightGrams.toSafeBigDecimal()
+            val fine = if (storedFine > BigDecimal.ZERO) {
+                storedFine
+            } else {
+                calculateExchangeOrnament(wt, touch, rate).fineWeightGrams
+            }
+            val storedVal = item.exchangeValueInr.toSafeBigDecimal()
+            val value = if (storedVal > BigDecimal.ZERO) {
+                storedVal
+            } else {
+                calculateExchangeOrnament(wt, touch, rate).exchangeValueInr
+            }
+
+            if (MetalType.fromRaw(item.metalType) == MetalType.SILVER) {
+                silverCount++
+                silverWt = silverWt.add(wt)
+                silverFine = silverFine.add(fine)
+                silverVal = silverVal.add(value)
+            } else {
+                goldCount++
+                goldWt = goldWt.add(wt)
+                goldFine = goldFine.add(fine)
+                goldVal = goldVal.add(value)
+            }
+        }
+
+        return ExchangeSummary(
+            itemCount = items.size,
+            goldItemCount = goldCount,
+            silverItemCount = silverCount,
+            totalOldGoldWeightGrams = goldWt,
+            totalOldFineGoldGrams = goldFine,
+            totalOldGoldValueInr = goldVal,
+            totalOldSilverWeightGrams = silverWt,
+            totalOldFineSilverGrams = silverFine,
+            totalOldSilverValueInr = silverVal,
+            totalWeightGrams = goldWt.add(silverWt),
+            totalFineWeightGrams = goldFine.add(silverFine),
+            totalExchangeValueInr = goldVal.add(silverVal),
+        )
+    }
+
+    /**
+     * Converts pure/fine metal weight (from one or multiple old ornaments at varying touches)
+     * into the equivalent weight of a new ornament at a chosen target purity/touch %.
+     * E.g., 12.750g Fine Gold at 91.6% (22K) => 13.9192g of new 22K ornament weight.
+     */
+    fun equivalentNewMetalWeight(
+        fineMetalGrams: BigDecimal,
+        targetTouchPercent: BigDecimal,
+    ): BigDecimal {
+        if (fineMetalGrams <= BigDecimal.ZERO || targetTouchPercent <= BigDecimal.ZERO) {
+            return BigDecimal.ZERO
+        }
+        return fineMetalGrams
+            .multiply(HUNDRED, INTERNAL_MC)
+            .divide(targetTouchPercent, INTERNAL_MC)
+    }
+
+    fun effectiveAverageTouch(
+        totalFineGrams: BigDecimal,
+        totalWeightGrams: BigDecimal,
+    ): BigDecimal {
+        if (totalFineGrams <= BigDecimal.ZERO || totalWeightGrams <= BigDecimal.ZERO) {
+            return BigDecimal.ZERO
+        }
+        return totalFineGrams
+            .multiply(HUNDRED, INTERNAL_MC)
+            .divide(totalWeightGrams, INTERNAL_MC)
     }
 
     fun calculateReturnSettlement(
@@ -147,9 +337,11 @@ object BillingCalculator {
 
         var totalPurchases = BigDecimal.ZERO
         var paidOnInvoices = BigDecimal.ZERO
+        var saleExchangeCredits = BigDecimal.ZERO
         for (sale in custSales) {
             totalPurchases = totalPurchases.add(sale.subtotalInr.toSafeBigDecimal())
             paidOnInvoices = paidOnInvoices.add(sale.amountPaidInr.toSafeBigDecimal())
+            saleExchangeCredits = saleExchangeCredits.add(sale.exchangeValueInr.toSafeBigDecimal())
         }
 
         var extraPayments = BigDecimal.ZERO
@@ -163,7 +355,7 @@ object BillingCalculator {
             }
         }
 
-        var returnsCredit = BigDecimal.ZERO
+        var returnsCredit = saleExchangeCredits
         for (ret in custReturns) {
             returnsCredit = returnsCredit.add(ret.exchangeValueInr.toSafeBigDecimal())
         }
@@ -186,6 +378,7 @@ object BillingCalculator {
 
     data class BusinessOverview(
         val goldAvailableGrams: BigDecimal,
+        val silverAvailableGrams: BigDecimal = BigDecimal.ZERO,
         val goldIssuedToMakersGrams: BigDecimal,
         val customerOutstandingInr: BigDecimal,
         val makerOutstandingInr: BigDecimal,
@@ -214,8 +407,12 @@ object BillingCalculator {
             InventoryStatus.OLD_GOLD.name,
             InventoryStatus.PENDING_INSPECTION.name,
         )
-        val goldAvailable = inventory
-            .filter { it.status in activeStatuses }
+        val activeInventory = inventory.filter { it.status in activeStatuses }
+        val goldAvailable = activeInventory
+            .filter { MetalType.fromRaw(it.metalType) == MetalType.GOLD }
+            .fold(BigDecimal.ZERO) { acc, item -> acc.add(item.fineGoldGrams.toSafeBigDecimal()) }
+        val silverAvailable = activeInventory
+            .filter { MetalType.fromRaw(it.metalType) == MetalType.SILVER }
             .fold(BigDecimal.ZERO) { acc, item -> acc.add(item.fineGoldGrams.toSafeBigDecimal()) }
 
         val makerSummaries = makers.map { summarizeMaker(it, ledger) }
@@ -246,12 +443,13 @@ object BillingCalculator {
 
         return BusinessOverview(
             goldAvailableGrams = goldAvailable,
+            silverAvailableGrams = silverAvailable,
             goldIssuedToMakersGrams = goldWithMakers,
             customerOutstandingInr = customerOutstanding,
             makerOutstandingInr = makerOutstanding,
             monthlySalesInr = monthlySales,
             monthlyExpensesInr = monthlyExpenses,
-            totalInventoryCount = inventory.count { it.status in activeStatuses },
+            totalInventoryCount = activeInventory.size,
             activeMakersCount = makers.size,
             totalCustomersCount = customers.size,
         )

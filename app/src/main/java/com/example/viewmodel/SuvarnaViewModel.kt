@@ -4,12 +4,19 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.Customer
+import com.example.data.CustomerOrder
+import com.example.data.ExchangeOrnamentItem
 import com.example.data.InventoryItem
 import com.example.data.InventoryStatus
 import com.example.data.LedgerEntry
 import com.example.data.LedgerEntryType
 import com.example.data.Maker
+import com.example.data.MetalType
+import com.example.data.OrderLineItem
+import com.example.data.OrderStatus
 import com.example.data.PaymentMethod
+import com.example.data.RepairItem
+import com.example.data.RepairStatus
 import com.example.data.ReturnDisposition
 import com.example.data.ReturnRecord
 import com.example.data.SaleInvoice
@@ -48,11 +55,14 @@ data class SuvarnaUiState(
     val customers: List<Customer> = emptyList(),
     val customerSummaries: List<BillingCalculator.CustomerAccountSummary> = emptyList(),
     val inventory: List<InventoryItem> = emptyList(),
+    val repairs: List<RepairItem> = emptyList(),
+    val orders: List<CustomerOrder> = emptyList(),
     val sales: List<SaleInvoice> = emptyList(),
     val returns: List<ReturnRecord> = emptyList(),
     val ledger: List<LedgerEntry> = emptyList(),
     val overview: BillingCalculator.BusinessOverview = BillingCalculator.BusinessOverview(
         goldAvailableGrams = BigDecimal.ZERO,
+        silverAvailableGrams = BigDecimal.ZERO,
         goldIssuedToMakersGrams = BigDecimal.ZERO,
         customerOutstandingInr = BigDecimal.ZERO,
         makerOutstandingInr = BigDecimal.ZERO,
@@ -103,8 +113,12 @@ class SuvarnaViewModel(
         .safeStream(emptyList(), "customers")
     private val inventoryFlow = repository.observeInventory(currentUserId)
         .safeStream(emptyList(), "inventory")
+    private val repairsFlow = repository.observeRepairs(currentUserId)
+        .safeStream(emptyList(), "repairs")
     private val salesFlow = repository.observeSales(currentUserId)
         .safeStream(emptyList(), "sales")
+    private val ordersFlow = repository.observeOrders(currentUserId)
+        .safeStream(emptyList(), "orders")
     private val returnsFlow = repository.observeReturns(currentUserId)
         .safeStream(emptyList(), "returns")
     private val ledgerFlow = repository.observeLedger(currentUserId)
@@ -115,17 +129,19 @@ class SuvarnaViewModel(
         makersFlow,
         customersFlow,
         inventoryFlow,
-    ) { profile, makers, customers, inventory ->
-        CoreDataBundle(profile, makers, customers, inventory)
+        repairsFlow,
+    ) { profile, makers, customers, inventory, repairs ->
+        CoreDataBundle(profile, makers, customers, inventory, repairs)
     }
 
     private val financialCollectionsFlow = combine(
         salesFlow,
+        ordersFlow,
         returnsFlow,
         ledgerFlow,
         _streamError,
-    ) { sales, returns, ledger, error ->
-        FinancialDataBundle(sales, returns, ledger, error)
+    ) { sales, orders, returns, ledger, error ->
+        FinancialDataBundle(sales, orders, returns, ledger, error)
     }
 
     val uiState: StateFlow<SuvarnaUiState> = combine(
@@ -140,7 +156,9 @@ class SuvarnaViewModel(
         )
         val sortedLedger = fin.ledger.sortedByDescending { it.entryDateMillis }
         val sortedSales = fin.sales.sortedByDescending { it.saleDateMillis }
+        val sortedOrders = fin.orders.sortedByDescending { it.orderDateMillis }
         val sortedReturns = fin.returns.sortedByDescending { it.returnDateMillis }
+        val sortedRepairs = core.repairs.sortedByDescending { it.receivedDateMillis }
 
         val makerSummaries = core.makers
             .sortedBy { it.name.lowercase() }
@@ -168,6 +186,8 @@ class SuvarnaViewModel(
             customers = core.customers.sortedBy { it.fullName.lowercase() },
             customerSummaries = customerSummaries,
             inventory = core.inventory.sortedByDescending { it.createdAt?.seconds ?: 0L },
+            repairs = sortedRepairs,
+            orders = sortedOrders,
             sales = sortedSales,
             returns = sortedReturns,
             ledger = sortedLedger,
@@ -193,6 +213,7 @@ class SuvarnaViewModel(
         phone: String,
         address: String,
         defaultGoldRate: String,
+        defaultSilverRate: String = "96.00",
         weightPrecision: Int,
         currencyPrecision: Int,
         roundingMode: ShopRoundingMode,
@@ -204,11 +225,17 @@ class SuvarnaViewModel(
             phone = phone,
             address = address,
             defaultGoldRate = defaultGoldRate,
+            defaultSilverRate = defaultSilverRate,
             weightPrecision = weightPrecision,
             currencyPrecision = currencyPrecision,
             roundingMode = roundingMode.name,
         )
     }
+
+    fun updateShopLogo(logoUri: String) =
+        runMutation(if (logoUri.isBlank()) "Shop logo removed" else "Shop logo updated for PDF bills") {
+            repository.updateShopLogo(currentUserId, logoUri)
+        }
 
     fun addMaker(
         name: String,
@@ -221,6 +248,24 @@ class SuvarnaViewModel(
     ) = runMutation("Maker account created", onCreated) {
         repository.addMaker(currentUserId, name, phone, address, startingGoldGrams, startingCashInr, notes)
     }
+
+    fun updateMaker(
+        makerId: String,
+        name: String,
+        phone: String,
+        address: String,
+        startingGoldGrams: String,
+        startingCashInr: String,
+        notes: String,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Maker profile updated", onUpdated) {
+        repository.updateMaker(currentUserId, makerId, name, phone, address, startingGoldGrams, startingCashInr, notes)
+    }
+
+    fun deleteMaker(makerId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Maker deleted", onDeleted) {
+            repository.deleteMaker(currentUserId, makerId)
+        }
 
     fun addCustomer(
         fullName: String,
@@ -242,10 +287,27 @@ class SuvarnaViewModel(
         }
     }
 
+    fun updateCustomer(
+        customerId: String,
+        fullName: String,
+        phone: String,
+        address: String,
+        notes: String,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Customer profile updated", onUpdated) {
+        repository.updateCustomer(currentUserId, customerId, fullName, phone, address, notes)
+    }
+
+    fun deleteCustomer(customerId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Customer deleted", onDeleted) {
+            repository.deleteCustomer(currentUserId, customerId)
+        }
+
     fun addInventoryItem(
         itemCode: String,
         name: String,
         category: String,
+        metalType: MetalType = MetalType.GOLD,
         imageUri: String,
         grossWeightGrams: String,
         netWeightGrams: String,
@@ -261,6 +323,7 @@ class SuvarnaViewModel(
             itemCode = itemCode,
             name = name,
             category = category,
+            metalType = metalType,
             imageUri = imageUri,
             grossWeightGrams = grossWeightGrams,
             netWeightGrams = netWeightGrams,
@@ -272,9 +335,165 @@ class SuvarnaViewModel(
         )
     }
 
+    fun updateInventoryItem(
+        itemId: String,
+        name: String,
+        category: String,
+        metalType: MetalType = MetalType.GOLD,
+        imageUri: String,
+        grossWeightGrams: String,
+        netWeightGrams: String,
+        purityTouch: String,
+        makingChargesInr: String,
+        purchaseCostInr: String,
+        status: InventoryStatus,
+        makerOrSupplierRef: String,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Inventory item updated", onUpdated) {
+        repository.updateInventoryItem(
+            uid = currentUserId,
+            itemId = itemId,
+            name = name,
+            category = category,
+            metalType = metalType,
+            imageUri = imageUri,
+            grossWeightGrams = grossWeightGrams,
+            netWeightGrams = netWeightGrams,
+            purityTouch = purityTouch,
+            makingChargesInr = makingChargesInr,
+            purchaseCostInr = purchaseCostInr,
+            status = status,
+            makerOrSupplierRef = makerOrSupplierRef,
+        )
+    }
+
+    fun deleteInventoryItem(itemId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Inventory item deleted", onDeleted) {
+            repository.deleteInventoryItem(currentUserId, itemId)
+        }
+
     fun updateInventoryStatus(itemId: String, newStatus: InventoryStatus) =
         runMutation("Inventory status updated to ${newStatus.label}") {
             repository.updateInventoryStatus(currentUserId, itemId, newStatus)
+        }
+
+    fun addRepairItem(
+        itemName: String,
+        category: String,
+        customerId: String,
+        customerName: String,
+        customerPhone: String,
+        makerId: String,
+        makerName: String,
+        receivedWeightGrams: String,
+        returnedWeightGrams: String,
+        purityTouch: String,
+        customerChargeInr: String,
+        customerPaidInr: String,
+        makerChargeInr: String,
+        makerPaidInr: String,
+        status: RepairStatus,
+        issueDescription: String,
+        notes: String,
+        imageUri: String,
+        onCreated: () -> Unit = {},
+    ) = runMutation("Repair job created", onCreated) {
+        repository.addRepairItem(
+            uid = currentUserId,
+            itemName = itemName,
+            category = category,
+            customerId = customerId,
+            customerName = customerName,
+            customerPhone = customerPhone,
+            makerId = makerId,
+            makerName = makerName,
+            receivedWeightGrams = receivedWeightGrams,
+            returnedWeightGrams = returnedWeightGrams,
+            purityTouch = purityTouch,
+            customerChargeInr = customerChargeInr,
+            customerPaidInr = customerPaidInr,
+            makerChargeInr = makerChargeInr,
+            makerPaidInr = makerPaidInr,
+            status = status,
+            issueDescription = issueDescription,
+            notes = notes,
+            imageUri = imageUri,
+        )
+    }
+
+    fun updateRepairItem(
+        repairId: String,
+        itemName: String,
+        category: String,
+        customerId: String,
+        customerName: String,
+        customerPhone: String,
+        makerId: String,
+        makerName: String,
+        receivedWeightGrams: String,
+        returnedWeightGrams: String,
+        purityTouch: String,
+        customerChargeInr: String,
+        customerPaidInr: String,
+        makerChargeInr: String,
+        makerPaidInr: String,
+        status: RepairStatus,
+        issueDescription: String,
+        notes: String,
+        imageUri: String,
+        existing: RepairItem,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Repair job updated", onUpdated) {
+        repository.updateRepairItem(
+            uid = currentUserId,
+            repairId = repairId,
+            itemName = itemName,
+            category = category,
+            customerId = customerId,
+            customerName = customerName,
+            customerPhone = customerPhone,
+            makerId = makerId,
+            makerName = makerName,
+            receivedWeightGrams = receivedWeightGrams,
+            returnedWeightGrams = returnedWeightGrams,
+            purityTouch = purityTouch,
+            customerChargeInr = customerChargeInr,
+            customerPaidInr = customerPaidInr,
+            makerChargeInr = makerChargeInr,
+            makerPaidInr = makerPaidInr,
+            status = status,
+            issueDescription = issueDescription,
+            notes = notes,
+            imageUri = imageUri,
+            existing = existing,
+        )
+    }
+
+    fun transitionRepairStatus(
+        repair: RepairItem,
+        newStatus: RepairStatus,
+        makerId: String? = null,
+        makerName: String? = null,
+        returnedWeightGrams: String? = null,
+        customerPaidInr: String? = null,
+        makerPaidInr: String? = null,
+        onDone: () -> Unit = {},
+    ) = runMutation("Repair marked: ${newStatus.label}", onDone) {
+        repository.updateRepairStatus(
+            uid = currentUserId,
+            repair = repair,
+            newStatus = newStatus,
+            makerId = makerId,
+            makerName = makerName,
+            returnedWeightGrams = returnedWeightGrams,
+            customerPaidInr = customerPaidInr,
+            makerPaidInr = makerPaidInr,
+        )
+    }
+
+    fun deleteRepairItem(repairId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Repair job deleted", onDeleted) {
+            repository.deleteRepairItem(currentUserId, repairId)
         }
 
     fun recordMakerTransaction(
@@ -356,10 +575,18 @@ class SuvarnaViewModel(
         customerId: String,
         customerName: String,
         goldRatePerGram: BigDecimal,
+        silverRatePerGram: BigDecimal = BigDecimal("96.00"),
         items: List<SaleLineItem>,
         amountPaidInr: BigDecimal,
         paymentMethod: PaymentMethod,
         notes: String,
+        exchangeMetalType: String = "",
+        exchangeDescription: String = "",
+        exchangeWeightGrams: BigDecimal = BigDecimal.ZERO,
+        exchangePurityTouch: BigDecimal = BigDecimal.ZERO,
+        exchangeRatePerGram: BigDecimal = BigDecimal.ZERO,
+        exchangeValueInr: BigDecimal = BigDecimal.ZERO,
+        exchangeItems: List<ExchangeOrnamentItem> = emptyList(),
         onSaved: (SaleInvoice) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -369,10 +596,18 @@ class SuvarnaViewModel(
                 customerId = customerId,
                 customerName = customerName,
                 goldRatePerGram = goldRatePerGram,
+                silverRatePerGram = silverRatePerGram,
                 items = items,
                 amountPaidInr = amountPaidInr,
                 paymentMethod = paymentMethod,
                 notes = notes,
+                exchangeMetalType = exchangeMetalType,
+                exchangeDescription = exchangeDescription,
+                exchangeWeightGrams = exchangeWeightGrams,
+                exchangePurityTouch = exchangePurityTouch,
+                exchangeRatePerGram = exchangeRatePerGram,
+                exchangeValueInr = exchangeValueInr,
+                exchangeItems = exchangeItems,
             )
             _isBusy.value = false
             res.onSuccess { invoice ->
@@ -383,6 +618,118 @@ class SuvarnaViewModel(
             }
         }
     }
+
+    fun addCustomerOrder(
+        customerId: String,
+        customerName: String,
+        customerPhone: String,
+        expectedDeliveryMillis: Long,
+        goldRatePerGram: BigDecimal,
+        silverRatePerGram: BigDecimal,
+        items: List<OrderLineItem>,
+        advancePaidInr: BigDecimal,
+        advancePaymentMethod: PaymentMethod,
+        exchangeMetalType: String,
+        exchangeDescription: String,
+        exchangeWeightGrams: BigDecimal,
+        exchangePurityTouch: BigDecimal,
+        exchangeRatePerGram: BigDecimal,
+        exchangeValueInr: BigDecimal,
+        assignedMakerName: String,
+        notes: String,
+        exchangeItems: List<ExchangeOrnamentItem> = emptyList(),
+        onSaved: (CustomerOrder) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.addCustomerOrder(
+                uid = currentUserId,
+                customerId = customerId,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                expectedDeliveryMillis = expectedDeliveryMillis,
+                goldRatePerGram = goldRatePerGram,
+                silverRatePerGram = silverRatePerGram,
+                items = items,
+                advancePaidInr = advancePaidInr,
+                advancePaymentMethod = advancePaymentMethod,
+                exchangeMetalType = exchangeMetalType,
+                exchangeDescription = exchangeDescription,
+                exchangeWeightGrams = exchangeWeightGrams,
+                exchangePurityTouch = exchangePurityTouch,
+                exchangeRatePerGram = exchangeRatePerGram,
+                exchangeValueInr = exchangeValueInr,
+                assignedMakerName = assignedMakerName,
+                notes = notes,
+                exchangeItems = exchangeItems,
+            )
+            _isBusy.value = false
+            res.onSuccess { order ->
+                _statusBanner.value = "Order ${order.orderNumber} booked"
+                onSaved(order)
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Failed to create order"
+            }
+        }
+    }
+
+    fun updateCustomerOrder(
+        orderId: String,
+        customerId: String,
+        customerName: String,
+        customerPhone: String,
+        expectedDeliveryMillis: Long,
+        goldRatePerGram: BigDecimal,
+        silverRatePerGram: BigDecimal,
+        items: List<OrderLineItem>,
+        advancePaidInr: BigDecimal,
+        advancePaymentMethod: PaymentMethod,
+        exchangeMetalType: String,
+        exchangeDescription: String,
+        exchangeWeightGrams: BigDecimal,
+        exchangePurityTouch: BigDecimal,
+        exchangeRatePerGram: BigDecimal,
+        exchangeValueInr: BigDecimal,
+        assignedMakerName: String,
+        notes: String,
+        status: OrderStatus,
+        exchangeItems: List<ExchangeOrnamentItem> = emptyList(),
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Order updated", onUpdated) {
+        repository.updateCustomerOrder(
+            uid = currentUserId,
+            orderId = orderId,
+            customerId = customerId,
+            customerName = customerName,
+            customerPhone = customerPhone,
+            expectedDeliveryMillis = expectedDeliveryMillis,
+            goldRatePerGram = goldRatePerGram,
+            silverRatePerGram = silverRatePerGram,
+            items = items,
+            advancePaidInr = advancePaidInr,
+            advancePaymentMethod = advancePaymentMethod,
+            exchangeMetalType = exchangeMetalType,
+            exchangeDescription = exchangeDescription,
+            exchangeWeightGrams = exchangeWeightGrams,
+            exchangePurityTouch = exchangePurityTouch,
+            exchangeRatePerGram = exchangeRatePerGram,
+            exchangeValueInr = exchangeValueInr,
+            assignedMakerName = assignedMakerName,
+            notes = notes,
+            status = status,
+            exchangeItems = exchangeItems,
+        )
+    }
+
+    fun transitionOrderStatus(orderId: String, newStatus: OrderStatus, onDone: () -> Unit = {}) =
+        runMutation("Order marked: ${newStatus.label}", onDone) {
+            repository.updateOrderStatus(currentUserId, orderId, newStatus)
+        }
+
+    fun deleteCustomerOrder(orderId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Order deleted", onDeleted) {
+            repository.deleteCustomerOrder(currentUserId, orderId)
+        }
 
     fun recordReturn(
         originalSale: SaleInvoice,
@@ -403,6 +750,52 @@ class SuvarnaViewModel(
             disposition = disposition,
         )
     }
+
+    fun updateSaleInvoice(
+        sale: SaleInvoice,
+        amountPaidInr: BigDecimal,
+        paymentMethod: PaymentMethod,
+        notes: String,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Invoice updated", onUpdated) {
+        repository.updateSaleInvoice(currentUserId, sale, amountPaidInr, paymentMethod, notes)
+    }
+
+    fun deleteSaleInvoice(saleId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Invoice deleted", onDeleted) {
+            repository.deleteSaleInvoice(currentUserId, saleId)
+        }
+
+    fun updateLedgerEntry(
+        entry: LedgerEntry,
+        personName: String,
+        jobReference: String,
+        goldWeightGrams: BigDecimal,
+        purityTouch: BigDecimal,
+        cashAmountInr: BigDecimal,
+        paymentMethod: String,
+        expenseCategory: String,
+        notes: String,
+        onUpdated: () -> Unit = {},
+    ) = runMutation("Transaction updated", onUpdated) {
+        repository.updateLedgerEntry(
+            uid = currentUserId,
+            entry = entry,
+            personName = personName,
+            jobReference = jobReference,
+            goldWeightGrams = goldWeightGrams,
+            purityTouch = purityTouch,
+            cashAmountInr = cashAmountInr,
+            paymentMethod = paymentMethod,
+            expenseCategory = expenseCategory,
+            notes = notes,
+        )
+    }
+
+    fun deleteLedgerEntry(entryId: String, onDeleted: () -> Unit = {}) =
+        runMutation("Transaction deleted", onDeleted) {
+            repository.deleteLedgerEntry(currentUserId, entryId)
+        }
 
     fun reverseLedgerEntry(entry: LedgerEntry, reason: String, onDone: () -> Unit = {}) =
         runMutation("Reversal entry posted", onDone) {
@@ -440,6 +833,19 @@ class SuvarnaViewModel(
         }
         sb.appendLine("--------------------------------")
         sb.appendLine("Total Bill: ${formatInr(invoice.subtotalInr.toSafeBigDecimal(), cfg)}")
+        if (invoice.exchangeItems.isNotEmpty()) {
+            sb.appendLine("Old Metal Exchange (${invoice.exchangeItems.size} ornaments):")
+            invoice.exchangeItems.forEachIndexed { idx, ex ->
+                sb.appendLine(
+                    "  ${idx + 1}. [${ex.metalType}] ${ex.ornamentName.ifBlank { ex.category }} — " +
+                        "${formatGrams(ex.weightGrams.toSafeBigDecimal(), cfg)} @ ${ex.purityTouch}% = " +
+                        "${formatGrams(ex.fineWeightGrams.toSafeBigDecimal(), cfg)} fine (${formatInr(ex.exchangeValueInr.toSafeBigDecimal(), cfg)})"
+                )
+            }
+            sb.appendLine("Total Exchange Credit: -${formatInr(invoice.exchangeValueInr.toSafeBigDecimal(), cfg)}")
+        } else if (invoice.exchangeValueInr.toSafeBigDecimal() > BigDecimal.ZERO) {
+            sb.appendLine("Old Exchange Credit: -${formatInr(invoice.exchangeValueInr.toSafeBigDecimal(), cfg)}")
+        }
         sb.appendLine("Paid (${PaymentMethod.fromRaw(invoice.paymentMethod).label}): ${formatInr(invoice.amountPaidInr.toSafeBigDecimal(), cfg)}")
         sb.appendLine("Pending Balance: ${formatInr(invoice.pendingAmountInr.toSafeBigDecimal(), cfg)}")
         if (invoice.notes.isNotBlank()) sb.appendLine("Notes: ${invoice.notes}")
@@ -456,6 +862,7 @@ class SuvarnaViewModel(
         root.put("makersCount", s.makers.size)
         root.put("customersCount", s.customers.size)
         root.put("inventoryCount", s.inventory.size)
+        root.put("repairsCount", s.repairs.size)
         root.put("salesCount", s.sales.size)
         root.put("returnsCount", s.returns.size)
         root.put("ledgerEntriesCount", s.ledger.size)
@@ -477,6 +884,17 @@ class SuvarnaViewModel(
             })
         }
         root.put("customers", custArr)
+
+        val repairsArr = JSONArray()
+        s.repairs.forEach { r ->
+            repairsArr.put(JSONObject().apply {
+                put("repairCode", r.repairCode); put("itemName", r.itemName)
+                put("customerName", r.customerName); put("makerName", r.makerName)
+                put("status", r.status); put("customerChargeInr", r.customerChargeInr)
+                put("makerChargeInr", r.makerChargeInr)
+            })
+        }
+        root.put("repairs", repairsArr)
 
         val salesArr = JSONArray()
         s.sales.forEach { inv ->
@@ -523,10 +941,12 @@ class SuvarnaViewModel(
         val makers: List<Maker>,
         val customers: List<Customer>,
         val inventory: List<InventoryItem>,
+        val repairs: List<RepairItem>,
     )
 
     private data class FinancialDataBundle(
         val sales: List<SaleInvoice>,
+        val orders: List<CustomerOrder>,
         val returns: List<ReturnRecord>,
         val ledger: List<LedgerEntry>,
         val error: String?,

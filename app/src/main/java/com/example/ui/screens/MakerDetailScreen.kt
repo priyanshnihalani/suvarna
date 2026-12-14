@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Engineering
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,19 +48,22 @@ import com.example.domain.formatDateShort
 import com.example.domain.formatGrams
 import com.example.domain.formatInr
 import com.example.domain.toSafeBigDecimal
-import com.example.ui.components.EmptyGlassState
-import com.example.ui.components.GlassBottomSheet
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassInputField
-import com.example.ui.components.GlassTransactionCard
+import com.example.ui.components.EditorialBottomSheet
+import com.example.ui.components.EditorialButton
+import com.example.ui.components.EditorialButtonStyle
+import com.example.ui.components.EditorialCard
+import com.example.ui.components.EditorialDialog
+import com.example.ui.components.EditorialIconButton
+import com.example.ui.components.EditorialInputField
+import com.example.ui.components.EditorialSelectableChip
+import com.example.ui.components.EditorialTransactionRow
+import com.example.ui.components.EmptyEditorialState
+import com.example.ui.components.PrintBillAnimationDialog
+import com.example.ui.components.PrintDocumentSpec
 import com.example.ui.components.SectionHeader
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.GlassSecondary
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MintHighlight
+import com.example.ui.components.SoftLuxuryTopBar
+import com.example.ui.theme.ChampagneGoldText
+import com.example.ui.theme.LavenderInk
 import com.example.ui.theme.NumericLargeStyle
 import com.example.ui.theme.NumericMediumStyle
 import com.example.ui.theme.NumericSmallStyle
@@ -71,6 +72,8 @@ import com.example.ui.theme.StatusPositive
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarmIvory
+import com.example.ui.theme.WarmIvoryBorder
 import com.example.viewmodel.SuvarnaUiState
 import java.math.BigDecimal
 
@@ -90,6 +93,17 @@ fun MakerDetailScreen(
         notes: String,
         onSaved: () -> Unit,
     ) -> Unit,
+    onUpdateMaker: (
+        makerId: String,
+        name: String,
+        phone: String,
+        address: String,
+        startingGoldGrams: String,
+        startingCashInr: String,
+        notes: String,
+        onUpdated: () -> Unit,
+    ) -> Unit,
+    onDeleteMaker: (String, () -> Unit) -> Unit,
     onInspectEntry: (LedgerEntry) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -100,10 +114,13 @@ fun MakerDetailScreen(
         uiState.ledger.filter { it.personId == makerId && it.personRole == "MAKER" }
     }
     var showTxnSheet by remember { mutableStateOf(false) }
+    var showEditSheet by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showPrintDialog by remember { mutableStateOf(false) }
 
     if (summary == null) {
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
-            EmptyGlassState(
+            EmptyEditorialState(
                 icon = Icons.Outlined.Engineering,
                 title = "Maker account not found",
                 message = "This karigar record may have been removed.",
@@ -120,54 +137,44 @@ fun MakerDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    GlassIconButton(
-                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        onClick = onBack,
-                        modifier = Modifier.testTag("maker_detail_back"),
+            SoftLuxuryTopBar(
+                title = maker.name,
+                subtitle = listOfNotNull(
+                    maker.phone.ifBlank { null },
+                    maker.address.ifBlank { null },
+                ).joinToString(" · ").ifBlank { "Karigar Ledger" },
+                onBack = onBack,
+                backTestTag = "maker_detail_back",
+                trailingActions = {
+                    EditorialIconButton(
+                        icon = Icons.Outlined.Edit,
+                        contentDescription = "Edit maker profile",
+                        size = 40.dp,
+                        onClick = { showEditSheet = true },
+                        modifier = Modifier.testTag("maker_edit_btn"),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = maker.name,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = listOfNotNull(
-                                maker.phone.ifBlank { null },
-                                maker.address.ifBlank { null }
-                            ).joinToString(" · ").ifBlank { "Karigar Ledger" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                        )
-                    }
-                }
-                GlassIconButton(
-                    icon = Icons.Outlined.Add,
-                    contentDescription = "Record maker transaction",
-                    onClick = { showTxnSheet = true },
-                    modifier = Modifier.testTag("maker_add_txn_icon"),
-                )
-            }
+                    EditorialIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Delete maker",
+                        size = 40.dp,
+                        tint = StatusNegative,
+                        onClick = { showDeleteDialog = true },
+                        modifier = Modifier.testTag("maker_delete_btn"),
+                    )
+                },
+            )
         }
 
-        // Balance Hero Panel
+        // Warm Ivory Balance Summary Panel
         item {
-            GlassCard(
-                elevated = true,
-                accentBorder = GoldAccent.copy(alpha = 0.35f),
-                contentPadding = PaddingValues(18.dp),
+            EditorialCard(
+                containerColor = WarmIvory,
+                borderColor = WarmIvoryBorder,
+                contentPadding = PaddingValues(20.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -179,7 +186,7 @@ fun MakerDetailScreen(
                         Text(
                             text = formatGrams(summary.pendingGoldGrams, cfg),
                             style = NumericLargeStyle,
-                            color = GoldAccent,
+                            color = ChampagneGoldText,
                         )
                         Text(
                             text = if (summary.pendingGoldGrams >= BigDecimal.ZERO) "Gold held by maker" else "Excess gold returned",
@@ -193,7 +200,7 @@ fun MakerDetailScreen(
                         Text(
                             text = formatInr(summary.pendingMoneyInr.abs(), cfg),
                             style = NumericMediumStyle,
-                            color = if (summary.pendingMoneyInr >= BigDecimal.ZERO) MintHighlight else StatusNegative,
+                            color = if (summary.pendingMoneyInr >= BigDecimal.ZERO) TextPrimary else StatusNegative,
                         )
                         Text(
                             text = if (summary.pendingMoneyInr >= BigDecimal.ZERO) "Payable to maker" else "Receivable from maker",
@@ -202,18 +209,18 @@ fun MakerDetailScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(color = WarmIvoryBorder)
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = GlassBorder.copy(alpha = 0.14f))
-                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MiniLedgerStat("Gold Issued", formatGrams(summary.goldIssuedGrams, cfg), GoldAccent)
+                    MiniLedgerStat("Gold Issued", formatGrams(summary.goldIssuedGrams, cfg), ChampagneGoldText)
                     MiniLedgerStat("Gold Received", formatGrams(summary.goldReceivedGrams, cfg), StatusPositive)
                     MiniLedgerStat("Opening Gold", formatGrams(maker.startingGoldGrams.toSafeBigDecimal(), cfg), TextSecondary)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MiniLedgerStat("Making Charges", formatInr(summary.makingChargesInr, cfg), MintHighlight)
+                    MiniLedgerStat("Making Charges", formatInr(summary.makingChargesInr, cfg), LavenderInk)
                     MiniLedgerStat("Cash Paid", formatInr(summary.cashPaidInr, cfg), TextPrimary)
                     MiniLedgerStat("Cash Received", formatInr(summary.cashReceivedInr, cfg), StatusPositive)
                 }
@@ -221,14 +228,29 @@ fun MakerDetailScreen(
         }
 
         item {
-            GlassButton(
-                text = "Record Maker Transaction",
-                icon = Icons.Outlined.Add,
-                onClick = { showTxnSheet = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("maker_record_txn_button"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                EditorialButton(
+                    text = "Add Entry",
+                    icon = Icons.Outlined.Add,
+                    style = EditorialButtonStyle.CHAMPAGNE_PRIMARY,
+                    onClick = { showTxnSheet = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("maker_record_txn_button"),
+                )
+                EditorialButton(
+                    text = "Print PDF Bill",
+                    icon = Icons.Outlined.Print,
+                    style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                    onClick = { showPrintDialog = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("maker_print_pdf_button"),
+                )
+            }
         }
 
         item {
@@ -237,7 +259,7 @@ fun MakerDetailScreen(
 
         if (makerEntries.isEmpty()) {
             item {
-                EmptyGlassState(
+                EmptyEditorialState(
                     icon = Icons.Outlined.Engineering,
                     title = "No maker transactions yet",
                     message = "Issue fine gold, receive finished jewellery or unused gold, record making charges, or log cash settlements.",
@@ -255,14 +277,14 @@ fun MakerDetailScreen(
                     entry.notes.ifBlank { null },
                 ).joinToString(" · ").ifBlank { entry.referenceCode }
 
-                GlassTransactionCard(
+                EditorialTransactionRow(
                     title = type.label,
                     subtitle = subtitle,
                     dateText = formatDateShort(entry.entryDateMillis),
                     primaryAmount = if (fine.compareTo(BigDecimal.ZERO) != 0) formatGrams(fine, cfg) else formatInr(cash, cfg),
                     secondaryAmount = if (fine.compareTo(BigDecimal.ZERO) != 0 && cash.compareTo(BigDecimal.ZERO) != 0) formatInr(cash, cfg) else null,
                     icon = ledgerEntryIcon(type),
-                    amountColor = if (fine.compareTo(BigDecimal.ZERO) != 0) GoldAccent else MintHighlight,
+                    amountColor = if (fine.compareTo(BigDecimal.ZERO) != 0) ChampagneGoldText else TextPrimary,
                     statusLabel = if (entry.status == "REVERSED") "REVERSED" else null,
                     isGoldAccent = fine.compareTo(BigDecimal.ZERO) != 0,
                     onClick = { onInspectEntry(entry) },
@@ -282,12 +304,152 @@ fun MakerDetailScreen(
             },
         )
     }
+
+    if (showEditSheet) {
+        EditMakerSheet(
+            maker = maker,
+            onDismiss = { showEditSheet = false },
+            onSave = { name, phone, address, startGold, startCash, notes ->
+                onUpdateMaker(maker.id, name, phone, address, startGold, startCash, notes) {
+                    showEditSheet = false
+                }
+            },
+        )
+    }
+
+    if (showDeleteDialog) {
+        EditorialDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = "Delete Maker Account?",
+            subtitle = maker.name,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "This removes ${maker.name}'s profile from your makers list. Existing ledger entries remain visible in Financial Accounts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialButton(
+                        text = "Cancel",
+                        style = EditorialButtonStyle.OUTLINED_SECONDARY,
+                        onClick = { showDeleteDialog = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorialButton(
+                        text = "Delete",
+                        icon = Icons.Outlined.DeleteOutline,
+                        style = EditorialButtonStyle.LAVENDER_PRIMARY,
+                        onClick = {
+                            onDeleteMaker(maker.id) {
+                                showDeleteDialog = false
+                                onBack()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("confirm_delete_maker_btn"),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPrintDialog) {
+        PrintBillAnimationDialog(
+            profile = uiState.profile,
+            spec = PrintDocumentSpec.MakerStatementDoc(summary, makerEntries, cfg),
+            onDismiss = { showPrintDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun EditMakerSheet(
+    maker: Maker,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String, String) -> Unit,
+) {
+    var name by remember { mutableStateOf(maker.name) }
+    var phone by remember { mutableStateOf(maker.phone) }
+    var address by remember { mutableStateOf(maker.address) }
+    var startingGold by remember { mutableStateOf(maker.startingGoldGrams) }
+    var startingCash by remember { mutableStateOf(maker.startingCashInr) }
+    var notes by remember { mutableStateOf(maker.notes) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    EditorialBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Edit Maker Profile",
+        subtitle = maker.name,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            EditorialInputField(
+                value = name,
+                onValueChange = { name = it; error = null },
+                label = "Karigar / Maker Name *",
+                errorText = error,
+            )
+            EditorialInputField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = "Phone",
+            )
+            EditorialInputField(
+                value = address,
+                onValueChange = { address = it },
+                label = "Workshop Address",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorialInputField(
+                    value = startingGold,
+                    onValueChange = { startingGold = sanitizeDecimalInput(it, allowNegative = true) },
+                    label = "Starting Gold",
+                    unitSuffix = "g",
+                    isNumeric = true,
+                    modifier = Modifier.weight(1f),
+                )
+                EditorialInputField(
+                    value = startingCash,
+                    onValueChange = { startingCash = sanitizeDecimalInput(it, allowNegative = true) },
+                    label = "Starting Cash",
+                    prefix = "₹",
+                    isNumeric = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            EditorialInputField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = "Notes",
+                singleLine = false,
+            )
+            EditorialButton(
+                text = "Save Maker Changes",
+                onClick = {
+                    if (name.isBlank()) {
+                        error = "Maker name is required."
+                    } else {
+                        onSave(name, phone, address, startingGold, startingCash, notes)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_edit_maker_btn"),
+            )
+        }
+    }
 }
 
 @Composable
 private fun MiniLedgerStat(label: String, value: String, color: Color) {
     Column {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         Spacer(modifier = Modifier.height(2.dp))
         Text(text = value, style = NumericSmallStyle, color = color)
     }
@@ -330,7 +492,7 @@ private fun MakerTransactionSheet(
         LedgerEntryType.MAKER_ADJUSTMENT,
     )
 
-    GlassBottomSheet(
+    EditorialBottomSheet(
         onDismissRequest = onDismiss,
         title = "Maker Transaction",
         subtitle = "Karigar: ${maker.name}",
@@ -339,7 +501,7 @@ private fun MakerTransactionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Transaction Type", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             Row(
@@ -349,36 +511,25 @@ private fun MakerTransactionSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 makerTypes.forEach { t ->
-                    val active = t == selectedType
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) EmeraldAccent.copy(alpha = 0.25f) else GlassSecondary)
-                            .border(
-                                1.dp,
-                                if (active) EmeraldAccent.copy(alpha = 0.65f) else GlassBorder.copy(alpha = 0.16f),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable {
-                                selectedType = t
-                                if (t == LedgerEntryType.FINISHED_JEWELLERY_RECEIVED) purity = "91.60"
-                                else if (t == LedgerEntryType.GOLD_ISSUED_TO_MAKER) purity = "99.90"
-                                error = null
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = t.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MintHighlight else TextSecondary,
-                        )
-                    }
+                    EditorialSelectableChip(
+                        label = t.label,
+                        selected = t == selectedType,
+                        goldTone = t == LedgerEntryType.GOLD_ISSUED_TO_MAKER ||
+                            t == LedgerEntryType.FINISHED_JEWELLERY_RECEIVED ||
+                            t == LedgerEntryType.UNUSED_GOLD_RECEIVED,
+                        onClick = {
+                            selectedType = t
+                            if (t == LedgerEntryType.FINISHED_JEWELLERY_RECEIVED) purity = "91.60"
+                            else if (t == LedgerEntryType.GOLD_ISSUED_TO_MAKER) purity = "99.90"
+                            error = null
+                        },
+                    )
                 }
             }
 
             if (needsGold) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassInputField(
+                    EditorialInputField(
                         value = weight,
                         onValueChange = {
                             weight = sanitizeDecimalInput(it, allowNegative = selectedType == LedgerEntryType.MAKER_ADJUSTMENT)
@@ -390,7 +541,7 @@ private fun MakerTransactionSheet(
                         isNumeric = true,
                         modifier = Modifier.weight(1f),
                     )
-                    GlassInputField(
+                    EditorialInputField(
                         value = purity,
                         onValueChange = { purity = sanitizeDecimalInput(it) },
                         label = "Purity / Touch",
@@ -402,7 +553,7 @@ private fun MakerTransactionSheet(
             }
 
             if (needsCash) {
-                GlassInputField(
+                EditorialInputField(
                     value = cash,
                     onValueChange = {
                         cash = sanitizeDecimalInput(it, allowNegative = selectedType == LedgerEntryType.MAKER_ADJUSTMENT)
@@ -418,28 +569,22 @@ private fun MakerTransactionSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PaymentMethod.entries.forEach { method ->
-                        val active = method == paymentMethod
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else GlassSecondary)
-                                .border(1.dp, if (active) EmeraldAccent else GlassBorder.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                                .clickable { paymentMethod = method }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Text(method.label, style = MaterialTheme.typography.labelSmall, color = if (active) MintHighlight else TextSecondary)
-                        }
+                        EditorialSelectableChip(
+                            label = method.label,
+                            selected = method == paymentMethod,
+                            onClick = { paymentMethod = method },
+                        )
                     }
                 }
             }
 
-            GlassInputField(
+            EditorialInputField(
                 value = jobRef,
                 onValueChange = { jobRef = it },
                 label = "Job / Order Reference",
                 placeholder = "e.g. JOB-108 or Bridal Haar",
             )
-            GlassInputField(
+            EditorialInputField(
                 value = notes,
                 onValueChange = { notes = it; error = null },
                 label = if (selectedType == LedgerEntryType.MAKER_ADJUSTMENT) "Adjustment Reason *" else "Notes",
@@ -449,7 +594,7 @@ private fun MakerTransactionSheet(
             )
 
             Spacer(modifier = Modifier.height(6.dp))
-            GlassButton(
+            EditorialButton(
                 text = "Post Maker Entry",
                 onClick = {
                     val wDec = weight.toSafeBigDecimal()

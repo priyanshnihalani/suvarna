@@ -3,45 +3,45 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val SuvarnaColorScheme = darkColorScheme(
-    primary = EmeraldAccent,
-    onPrimary = DeepForest,
-    primaryContainer = SecondaryForest,
-    onPrimaryContainer = MintHighlight,
-    secondary = GoldAccent,
-    onSecondary = DeepForest,
-    secondaryContainer = ElevatedForest,
-    onSecondaryContainer = GoldAccent,
-    tertiary = MintHighlight,
-    onTertiary = DeepForest,
-    background = DeepForest,
+private val SuvarnaLightColorScheme = lightColorScheme(
+    primary = ChampagneGold,
+    onPrimary = PureSurface,
+    primaryContainer = PureSurface,
+    onPrimaryContainer = TextPrimary,
+    secondary = LavenderAccent,
+    onSecondary = PureSurface,
+    secondaryContainer = PureSurface,
+    onSecondaryContainer = TextPrimary,
+    tertiary = ChampagneGoldBright,
+    onTertiary = PureSurface,
+    background = PureSurface,
     onBackground = TextPrimary,
-    surface = DarkEmerald,
+    surface = PureSurface,
     onSurface = TextPrimary,
-    surfaceVariant = SecondaryForest,
+    surfaceVariant = PureSurface,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = DeepForest,
-    surfaceContainerLow = DarkEmerald,
-    surfaceContainer = SecondaryForest,
-    surfaceContainerHigh = ElevatedForest,
-    outline = GlassBorder,
-    outlineVariant = GlassSecondary,
+    surfaceContainerLowest = PureSurface,
+    surfaceContainerLow = PureSurface,
+    surfaceContainer = PureSurface,
+    surfaceContainerHigh = PureSurface,
+    outline = HairlineBorder,
+    outlineVariant = HairlineBorder,
     error = StatusNegative,
-    onError = DeepForest,
-    errorContainer = StatusNegativeContainer,
+    onError = PureSurface,
+    errorContainer = PureSurface,
     onErrorContainer = StatusNegative,
 )
 
 val SuvarnaShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -49,7 +49,7 @@ fun SuvarnaTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = SuvarnaColorScheme,
+        colorScheme = SuvarnaLightColorScheme,
         typography = SuvarnaTypography,
         shapes = SuvarnaShapes,
         content = content,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Calculate
@@ -39,8 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,13 +54,16 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassCard
-import com.example.ui.theme.DeepForest
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MintHighlight
+import com.example.ui.components.EditorialBackground
+import com.example.ui.components.EditorialButton
+import com.example.ui.components.EditorialButtonStyle
+import com.example.ui.components.EditorialCard
+import com.example.ui.theme.ChampagneGoldText
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.LavenderInk
+import com.example.ui.theme.LavenderSurface
+import com.example.ui.theme.PureSurface
+import com.example.ui.theme.SoftLilac
 import com.example.ui.theme.StatusNegative
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -87,105 +90,103 @@ fun AuthScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(DeepForest)) {
-        Image(
-            painter = painterResource(id = R.drawable.img_auth_backdrop_1797241045452),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color(0x99071A14),
-                            0.45f to Color(0xBD071A14),
-                            1.0f to Color(0xF0071A14),
-                        )
-                    )
-                )
-        )
-
+    EditorialBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp)
                 .widthIn(max = 520.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .align(Alignment.TopCenter),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // Top editorial brand identity
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(GoldAccent.copy(alpha = 0.16f))
-                            .border(1.dp, GoldAccent.copy(alpha = 0.45f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_suvarna_icon_1797241068147),
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+            // Minimal luxury brand header
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(LavenderSurface)
+                        .border(1.dp, SoftLilac, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_suvarna_editorial_icon_1797245633361),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
                     Text(
                         text = stringResource(R.string.brand_wordmark),
                         style = MaterialTheme.typography.headlineLarge.copy(
                             letterSpacing = 5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         ),
-                        color = GoldAccent,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "JEWELLERY ATELIER & LEDGER",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                        color = ChampagneGoldText,
                     )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(36.dp))
+            // Editorial boutique photography frame
+            Image(
+                painter = painterResource(id = R.drawable.img_editorial_atelier_1797245634047),
+                contentDescription = stringResource(R.string.cd_hero_jewellery),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.48f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(14.dp)),
+            )
 
+            // Refined serif editorial headline
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = stringResource(R.string.brand_tagline),
                     style = MaterialTheme.typography.displayLarge,
                     color = TextPrimary,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.brand_subtitle),
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MintHighlight,
+                    color = ChampagneGoldText,
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.auth_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                 )
             }
 
-            // Bottom liquid glass sign-in card
-            GlassCard(
-                elevated = true,
-                contentPadding = PaddingValues(22.dp),
+            // Clean white bordered sign-in panel
+            EditorialCard(
+                containerColor = PureSurface,
+                contentPadding = PaddingValues(20.dp),
             ) {
-                FeatureBullet(
+                EditorialFeatureLine(
                     icon = Icons.Outlined.Calculate,
-                    text = "Exact decimal gold & touch calculation engine",
+                    text = "Exact decimal gold & touch calculation",
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                FeatureBullet(
+                Spacer(modifier = Modifier.height(12.dp))
+                EditorialFeatureLine(
                     icon = Icons.Outlined.AccountBalance,
-                    text = "Karigar ledgers, customer invoices & return audit trail",
+                    text = "Karigar accounts, invoices & audit-safe returns",
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                FeatureBullet(
+                Spacer(modifier = Modifier.height(12.dp))
+                EditorialFeatureLine(
                     icon = Icons.Outlined.VerifiedUser,
-                    text = "Private cloud-synced books protected by Google Sign-In",
+                    text = "Private cloud-synced books with Google Sign-In",
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -203,13 +204,13 @@ fun AuthScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .height(50.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MintHighlight,
+                                modifier = Modifier.size(18.dp),
+                                color = LavenderInk,
                                 strokeWidth = 2.dp,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -221,10 +222,10 @@ fun AuthScreen(
                         }
                     }
                 } else {
-                    GlassButton(
+                    EditorialButton(
                         text = stringResource(R.string.sign_in_google),
                         icon = Icons.Outlined.Lock,
-                        primary = true,
+                        style = EditorialButtonStyle.CHAMPAGNE_PRIMARY,
                         onClick = {
                             errorMessage = null
                             isSigningIn = true
@@ -256,20 +257,20 @@ fun AuthScreen(
 }
 
 @Composable
-private fun FeatureBullet(icon: ImageVector, text: String) {
+private fun EditorialFeatureLine(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(EmeraldAccent.copy(alpha = 0.16f))
-                .border(1.dp, GlassBorder.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(LavenderSurface)
+                .border(1.dp, SoftLilac, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MintHighlight,
+                tint = LavenderInk,
                 modifier = Modifier.size(16.dp),
             )
         }
