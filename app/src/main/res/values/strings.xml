@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Suvarna</string>
+    <string name="brand_wordmark">SUVARNA</string>
+    <string name="brand_tagline">Your Jewellery Business</string>
+    <string name="brand_subtitle">Everything in one place.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_gold">Gold</string>
+    <string name="nav_people">People</string>
+    <string name="nav_inventory">Inventory</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="auth_title">Luxury Jewellery Accounting &amp; Ledger</string>
+    <string name="auth_subtitle">Decimal-exact gold calculations, karigar accounts, customer invoices, and cloud-synced financial books.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_notifications">View notifications</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_hero_jewellery">Handcrafted gold jewellery showcase</string>
+    <string name="cd_inventory_photo">Jewellery item photograph</string>
+</resources>

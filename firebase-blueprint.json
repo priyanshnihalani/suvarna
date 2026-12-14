@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "ShopProfile",
+      "description": "Authenticated shop owner profile, preferences, and default gold rate settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the shop owner." },
+        "shopName": { "type": "string", "description": "Jewellery shop name." },
+        "ownerName": { "type": "string", "description": "Owner display name." },
+        "phone": { "type": "string", "description": "Shop contact phone." },
+        "address": { "type": "string", "description": "Shop physical address." },
+        "defaultGoldRate": { "type": "string", "description": "Default 24K gold rate per gram as decimal string." },
+        "weightPrecision": { "type": "integer", "description": "Display decimal places for weight (2-4)." },
+        "currencyPrecision": { "type": "integer", "description": "Display decimal places for currency (0-2)." },
+        "roundingMode": { "type": "string", "enum": ["HALF_UP", "UP", "DOWN", "HALF_EVEN"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "shopName", "ownerName", "defaultGoldRate", "weightPrecision", "currencyPrecision", "roundingMode", "createdAt", "updatedAt"]
+    },
+    "Maker": {
+      "title": "Maker",
+      "description": "Karigar / jewellery maker account with starting gold and cash balances.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "startingGoldGrams": { "type": "string", "description": "Starting fine gold balance in grams as decimal string." },
+        "startingCashInr": { "type": "string", "description": "Starting cash balance in INR as decimal string." },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "startingGoldGrams", "startingCashInr", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Jewellery shop customer profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customerCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerCode", "fullName", "phone", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Tracked jewellery piece or gold bullion in shop inventory.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "imageUri": { "type": "string" },
+        "grossWeightGrams": { "type": "string" },
+        "netWeightGrams": { "type": "string" },
+        "purityTouch": { "type": "string" },
+        "fineGoldGrams": { "type": "string" },
+        "makingChargesInr": { "type": "string" },
+        "purchaseCostInr": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["AVAILABLE", "FROM_MAKER", "PURCHASED", "SOLD", "RESERVED", "RETURNED", "OLD_GOLD", "REPAIR", "MELTED", "PENDING_INSPECTION"]
+        },
+        "makerOrSupplierRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemCode", "name", "category", "grossWeightGrams", "netWeightGrams", "purityTouch", "fineGoldGrams", "makingChargesInr", "purchaseCostInr", "status", "createdAt", "updatedAt"]
+    },
+    "SaleInvoice": {
+      "title": "SaleInvoice",
+      "description": "Immutable customer sale invoice supporting multiple jewellery line items and payment tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "saleDateMillis": { "type": "integer" },
+        "goldRatePerGram": { "type": "string" },
+        "items": { "type": "array", "description": "Bounded list (max 30) of sold jewellery line item maps." },
+        "subtotalInr": { "type": "string" },
+        "amountPaidInr": { "type": "string" },
+        "pendingAmountInr": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "OTHER"] },
+        "status": { "type": "string", "enum": ["PAID", "PARTIAL", "UNPAID", "RETURNED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "invoiceNumber", "customerId", "customerName", "saleDateMillis", "goldRatePerGram", "items", "subtotalInr", "amountPaidInr", "pendingAmountInr", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "ReturnRecord": {
+      "title": "ReturnRecord",
+      "description": "Linked return or exchange record referencing the preserved original sale invoice.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "returnCode": { "type": "string" },
+        "originalSaleId": { "type": "string" },
+        "originalInvoiceNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "itemName": { "type": "string" },
+        "inventoryItemId": { "type": "string" },
+        "originalWeightGrams": { "type": "string" },
+        "originalPurityTouch": { "type": "string" },
+        "returnDateMillis": { "type": "integer" },
+        "reason": { "type": "string" },
+        "refundAmountInr": { "type": "string" },
+        "exchangeValueInr": { "type": "string" },
+        "finalSettlementInr": { "type": "string" },
+        "itemDisposition": { "type": "string", "enum": ["RETURNED_TO_INVENTORY", "SENT_FOR_REPAIR", "SENT_FOR_MELTING", "PENDING_INSPECTION"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "returnCode", "originalSaleId", "originalInvoiceNumber", "customerId", "customerName", "itemName", "originalWeightGrams", "originalPurityTouch", "returnDateMillis", "reason", "refundAmountInr", "exchangeValueInr", "finalSettlementInr", "itemDisposition", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Centralized audit-safe financial and gold transaction record. Never deleted; corrected via linked reversal entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "category": { "type": "string", "enum": ["GOLD", "MONEY", "MAKER", "CUSTOMER", "SALE", "RETURN", "EXPENSE", "INCOME"] },
+        "entryType": {
+          "type": "string",
+          "enum": [
+            "GOLD_ISSUED_TO_MAKER",
+            "FINISHED_JEWELLERY_RECEIVED",
+            "UNUSED_GOLD_RECEIVED",
+            "MAKER_CASH_PAID",
+            "MAKER_CASH_RECEIVED",
+            "MAKER_MAKING_CHARGES",
+            "MAKER_ADJUSTMENT",
+            "CUSTOMER_SALE",
+            "CUSTOMER_PAYMENT",
+            "CUSTOMER_ADVANCE",
+            "CUSTOMER_RETURN",
+            "EXPENSE",
+            "OTHER_INCOME",
+            "REVERSAL"
+          ]
+        },
+        "personId": { "type": "string" },
+        "personName": { "type": "string" },
+        "personRole": { "type": "string", "enum": ["MAKER", "CUSTOMER", "SHOP", "OTHER"] },
+        "jobReference": { "type": "string" },
+        "goldWeightGrams": { "type": "string" },
+        "purityTouch": { "type": "string" },
+        "fineGoldGrams": { "type": "string" },
+        "cashAmountInr": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "GOLD", "OTHER"] },
+        "expenseCategory": { "type": "string" },
+        "status": { "type": "string", "enum": ["POSTED", "REVERSED"] },
+        "notes": { "type": "string" },
+        "linkedRecordId": { "type": "string" },
+        "reversedEntryId": { "type": "string" },
+        "entryDateMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referenceCode", "category", "entryType", "personName", "personRole", "goldWeightGrams", "purityTouch", "fineGoldGrams", "cashAmountInr", "paymentMethod", "status", "entryDateMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ShopProfile" },
+      "description": "Shop profile and display calculation settings owned by the authenticated user."
+    },
+    "/users/{userId}/makers/{makerId}": {
+      "schema": { "$ref": "#/entities/Maker" },
+      "description": "Karigar / maker profiles owned by the authenticated shop user."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profiles owned by the authenticated shop user."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Jewellery inventory items owned by the authenticated shop user."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleInvoice" },
+      "description": "Preserved sales invoices owned by the authenticated shop user."
+    },
+    "/users/{userId}/returns/{returnId}": {
+      "schema": { "$ref": "#/entities/ReturnRecord" },
+      "description": "Linked return and exchange records referencing original sales."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Audit-safe financial and gold transaction history owned by the authenticated shop user."
+    }
+  }
+}

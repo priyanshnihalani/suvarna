@@ -1,0 +1,6 @@
+{
+  "name": "Suvarna",
+  "description": "Premium jewellery shop management, gold calculator, karigar ledger, customer invoicing, inventory, and accounting app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

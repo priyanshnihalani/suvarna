@@ -1,0 +1,411 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isDecimalStr(v) {
+      return v is string && v.size() >= 1 && v.size() <= 32 && v.matches('^-?[0-9]{1,14}(\\.[0-9]{1,8})?$');
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Entity Validation Blueprints
+    function isValidShopProfile(data, userId) {
+      return data.userId == userId &&
+        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isOptString(data, 'phone', 40) &&
+        isOptString(data, 'address', 300) &&
+        isDecimalStr(data.defaultGoldRate) &&
+        data.weightPrecision is int && data.weightPrecision >= 2 && data.weightPrecision <= 4 &&
+        data.currencyPrecision is int && data.currencyPrecision >= 0 && data.currencyPrecision <= 2 &&
+        data.roundingMode in ['HALF_UP', 'UP', 'DOWN', 'HALF_EVEN'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMaker(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isOptString(data, 'address', 300) &&
+        isDecimalStr(data.startingGoldGrams) &&
+        isDecimalStr(data.startingCashInr) &&
+        isOptString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.userId == userId &&
+        data.customerCode is string && data.customerCode.size() >= 1 && data.customerCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isOptString(data, 'address', 300) &&
+        isOptString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInventoryItem(data, userId) {
+      return data.userId == userId &&
+        data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 48 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isOptString(data, 'imageUri', 1000) &&
+        isDecimalStr(data.grossWeightGrams) &&
+        isDecimalStr(data.netWeightGrams) &&
+        isDecimalStr(data.purityTouch) &&
+        isDecimalStr(data.fineGoldGrams) &&
+        isDecimalStr(data.makingChargesInr) &&
+        isDecimalStr(data.purchaseCostInr) &&
+        data.status in [
+          'AVAILABLE', 'FROM_MAKER', 'PURCHASED', 'SOLD',
+          'RESERVED', 'RETURNED', 'OLD_GOLD', 'REPAIR',
+          'MELTED', 'PENDING_INSPECTION'
+        ] &&
+        isOptString(data, 'makerOrSupplierRef', 140) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSale(data, userId) {
+      return data.userId == userId &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 48 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.saleDateMillis is int && data.saleDateMillis > 0 &&
+        isDecimalStr(data.goldRatePerGram) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map &&
+        isDecimalStr(data.subtotalInr) &&
+        isDecimalStr(data.amountPaidInr) &&
+        isDecimalStr(data.pendingAmountInr) &&
+        data.paymentMethod in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'] &&
+        data.status in ['PAID', 'PARTIAL', 'UNPAID', 'RETURNED'] &&
+        isOptString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReturnRecord(data, userId) {
+      return data.userId == userId &&
+        data.returnCode is string && data.returnCode.size() >= 1 && data.returnCode.size() <= 48 &&
+        data.originalSaleId is string && data.originalSaleId.size() >= 1 && data.originalSaleId.size() <= 128 &&
+        data.originalInvoiceNumber is string && data.originalInvoiceNumber.size() >= 1 && data.originalInvoiceNumber.size() <= 48 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        isOptString(data, 'inventoryItemId', 128) &&
+        isDecimalStr(data.originalWeightGrams) &&
+        isDecimalStr(data.originalPurityTouch) &&
+        data.returnDateMillis is int && data.returnDateMillis > 0 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        isDecimalStr(data.refundAmountInr) &&
+        isDecimalStr(data.exchangeValueInr) &&
+        isDecimalStr(data.finalSettlementInr) &&
+        data.itemDisposition in ['RETURNED_TO_INVENTORY', 'SENT_FOR_REPAIR', 'SENT_FOR_MELTING', 'PENDING_INSPECTION'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLedgerEntry(data, userId) {
+      return data.userId == userId &&
+        data.referenceCode is string && data.referenceCode.size() >= 1 && data.referenceCode.size() <= 48 &&
+        data.category in ['GOLD', 'MONEY', 'MAKER', 'CUSTOMER', 'SALE', 'RETURN', 'EXPENSE', 'INCOME'] &&
+        data.entryType in [
+          'GOLD_ISSUED_TO_MAKER',
+          'FINISHED_JEWELLERY_RECEIVED',
+          'UNUSED_GOLD_RECEIVED',
+          'MAKER_CASH_PAID',
+          'MAKER_CASH_RECEIVED',
+          'MAKER_MAKING_CHARGES',
+          'MAKER_ADJUSTMENT',
+          'CUSTOMER_SALE',
+          'CUSTOMER_PAYMENT',
+          'CUSTOMER_ADVANCE',
+          'CUSTOMER_RETURN',
+          'EXPENSE',
+          'OTHER_INCOME',
+          'REVERSAL'
+        ] &&
+        isOptString(data, 'personId', 128) &&
+        data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 120 &&
+        data.personRole in ['MAKER', 'CUSTOMER', 'SHOP', 'OTHER'] &&
+        isOptString(data, 'jobReference', 80) &&
+        isDecimalStr(data.goldWeightGrams) &&
+        isDecimalStr(data.purityTouch) &&
+        isDecimalStr(data.fineGoldGrams) &&
+        isDecimalStr(data.cashAmountInr) &&
+        data.paymentMethod in ['CASH', 'UPI', 'BANK_TRANSFER', 'GOLD', 'OTHER'] &&
+        isOptString(data, 'expenseCategory', 60) &&
+        data.status in ['POSTED', 'REVERSED'] &&
+        isOptString(data, 'notes', 500) &&
+        isOptString(data, 'linkedRecordId', 128) &&
+        isOptString(data, 'reversedEntryId', 128) &&
+        data.entryDateMillis is int && data.entryDateMillis > 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // Shop Owner Root Document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'shopName', 'ownerName', 'defaultGoldRate',
+          'weightPrecision', 'currencyPrecision', 'roundingMode', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'shopName', 'ownerName', 'phone', 'address', 'defaultGoldRate',
+          'weightPrecision', 'currencyPrecision', 'roundingMode', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidShopProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidShopProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'shopName', 'ownerName', 'phone', 'address', 'defaultGoldRate',
+          'weightPrecision', 'currencyPrecision', 'roundingMode', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // Makers / Karigars
+      match /makers/{makerId} {
+        allow get: if isOwner(userId) && isValidId(makerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(makerId) &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'phone', 'startingGoldGrams', 'startingCashInr', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'phone', 'address', 'startingGoldGrams', 'startingCashInr', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMaker(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(makerId) &&
+          isValidMaker(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'address', 'startingGoldGrams', 'startingCashInr', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(makerId);
+      }
+
+      // Customers
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(customerId) &&
+          incoming().keys().hasAll([
+            'userId', 'customerCode', 'fullName', 'phone', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'customerCode', 'fullName', 'phone', 'address', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidCustomer(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().customerCode == existing().customerCode &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'phone', 'address', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(customerId);
+      }
+
+      // Jewellery Inventory
+      match /inventory/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll([
+            'userId', 'itemCode', 'name', 'category', 'grossWeightGrams', 'netWeightGrams',
+            'purityTouch', 'fineGoldGrams', 'makingChargesInr', 'purchaseCostInr', 'status',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'itemCode', 'name', 'category', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
+            'purityTouch', 'fineGoldGrams', 'makingChargesInr', 'purchaseCostInr', 'status',
+            'makerOrSupplierRef', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidInventoryItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidInventoryItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().itemCode == existing().itemCode &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Edit full item details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'imageUri', 'grossWeightGrams', 'netWeightGrams',
+              'purityTouch', 'fineGoldGrams', 'makingChargesInr', 'purchaseCostInr',
+              'status', 'makerOrSupplierRef', 'updatedAt'
+            ]) ||
+            // Action: Transition inventory status (sale / return / repair / melting)
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // Sales Invoices (never deleted; preserved for audit & return history)
+      match /sales/{saleId} {
+        allow get: if isOwner(userId) && isValidId(saleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(saleId) &&
+          incoming().keys().hasAll([
+            'userId', 'invoiceNumber', 'customerId', 'customerName', 'saleDateMillis',
+            'goldRatePerGram', 'items', 'subtotalInr', 'amountPaidInr', 'pendingAmountInr',
+            'paymentMethod', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'invoiceNumber', 'customerId', 'customerName', 'saleDateMillis',
+            'goldRatePerGram', 'items', 'subtotalInr', 'amountPaidInr', 'pendingAmountInr',
+            'paymentMethod', 'status', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidSale(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(saleId) &&
+          isValidSale(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().invoiceNumber == existing().invoiceNumber &&
+          incoming().customerId == existing().customerId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Record payment settlement against invoice
+            (existing().status != 'RETURNED' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'amountPaidInr', 'pendingAmountInr', 'status', 'notes', 'updatedAt'
+              ])) ||
+            // Action: Mark invoice as having linked return/exchange
+            (existing().status != 'RETURNED' &&
+              incoming().status == 'RETURNED' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+
+        allow delete: if false;
+      }
+
+      // Return & Exchange Records (immutable audit records linked to original sales)
+      match /returns/{returnId} {
+        allow get: if isOwner(userId) && isValidId(returnId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(returnId) &&
+          incoming().keys().hasAll([
+            'userId', 'returnCode', 'originalSaleId', 'originalInvoiceNumber', 'customerId',
+            'customerName', 'itemName', 'originalWeightGrams', 'originalPurityTouch',
+            'returnDateMillis', 'reason', 'refundAmountInr', 'exchangeValueInr',
+            'finalSettlementInr', 'itemDisposition', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'returnCode', 'originalSaleId', 'originalInvoiceNumber', 'customerId',
+            'customerName', 'itemName', 'inventoryItemId', 'originalWeightGrams', 'originalPurityTouch',
+            'returnDateMillis', 'reason', 'refundAmountInr', 'exchangeValueInr',
+            'finalSettlementInr', 'itemDisposition', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidReturnRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(returnId) &&
+          isValidReturnRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().originalSaleId == existing().originalSaleId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['itemDisposition', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // Centralized Audit Ledger (never deleted; corrections use linked REVERSAL entries)
+      match /ledger/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(entryId) &&
+          incoming().keys().hasAll([
+            'userId', 'referenceCode', 'category', 'entryType', 'personName', 'personRole',
+            'goldWeightGrams', 'purityTouch', 'fineGoldGrams', 'cashAmountInr',
+            'paymentMethod', 'status', 'entryDateMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'referenceCode', 'category', 'entryType', 'personId', 'personName',
+            'personRole', 'jobReference', 'goldWeightGrams', 'purityTouch', 'fineGoldGrams',
+            'cashAmountInr', 'paymentMethod', 'expenseCategory', 'status', 'notes',
+            'linkedRecordId', 'reversedEntryId', 'entryDateMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidLedgerEntry(incoming(), userId);
+
+        // Terminal state lock: once REVERSED, a ledger entry can never be mutated again.
+        allow update: if isOwner(userId) &&
+          isValidId(entryId) &&
+          isValidLedgerEntry(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status == 'POSTED' &&
+          incoming().status == 'REVERSED' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
